@@ -262,18 +262,42 @@
   }
 
   .row {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    gap: 10px;
-    padding: 12px;
+    gap: 6px;
+    padding: 10px 8px;
+  }
+
+  .row .icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .row .details {
+    font-size: 14px;
+  }
+
+  /* Keep the volume number outside the part that can be truncated. */
+  .name {
+    display: flex;
+    white-space: pre;
+  }
+
+  .name > span,
+  .row .details small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .actions {
-    grid-column: 2/-1;
-    gap: 8px;
+    gap: 2px;
   }
 
   .actions > :first-child {
-    margin-right: auto;
+    margin-right: 2px;
+  }
+
+  .stepper span {
+    min-width: 1.5ch;
   }
 
   .progress {
@@ -283,5 +307,18 @@
   .dropdown .option {
     gap: 8px;
     padding: 8px;
+  }
+}
+
+@container (max-width: 20.5rem) {
+  .row {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .row .icon,
+  .row .icon img {
+    width: 26px;
+    height: 26px;
   }
 }

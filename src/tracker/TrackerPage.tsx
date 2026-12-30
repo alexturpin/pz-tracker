@@ -12,7 +12,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { itemsById, variant } from "../catalog";
-import { bookColumns } from "./bookColumns";
+import { bookColumns, bookSeries } from "./bookColumns";
 import { ItemIcon, ItemSearch } from "./ItemSearch";
 import { NoteEditor } from "./NoteEditor";
 import { MAX_QUANTITY, type TrackerAction, type TrackerItem, type TrackerSnapshot } from "./model";
@@ -51,6 +51,7 @@ function ItemRow({ item, update, edit }: RowProps) {
   const { id, quantity, found, note } = item;
   const info = itemsById.get(id);
   const label = info?.label ?? id;
+  const name = info?.category === "Skill Book" ? bookSeries(label) : label;
   const detail = info ? variant(info) : "";
   const noteLabel = note ? "Edit note" : "Add note";
   return (
@@ -65,7 +66,10 @@ function ItemRow({ item, update, edit }: RowProps) {
       />
       <ItemIcon item={info} />
       <div className={styles.details}>
-        <span className={styles.name}>{label}</span>
+        <span className={styles.name} title={label}>
+          <span>{name}</span>
+          {label.slice(name.length)}
+        </span>
         {detail && <small>{detail}</small>}
         {note && <p className={styles.note}>{note}</p>}
       </div>
