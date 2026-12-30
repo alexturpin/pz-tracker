@@ -1,0 +1,143 @@
+import { DurableObject } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
+import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
+import { migrate } from "drizzle-orm/durable-sqlite/migrator";
+import journal from "../../drizzle-tracker/meta/_journal.json";
+import { itemIds } from "../catalog/ids";
+import {
+  MAX_QUANTITY,
+  trackerActionSchema,
+  trackerNameSchema,
+  type TrackerAction,
+  type TrackerSnapshot,
+} from "../tracker/model";
+import { items, tracker } from "./schema";
+
+// The Durable SQLite migrator indexes bundled SQL by journal index (m0000, m0001, ...).
+const files = import.meta.glob<string>("../../drizzle-tracker/*.sql", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const migrations = Object.fromEntries(
+  journal.entries.map(({ idx, tag }) => [
+    `m${String(idx).padStart(4, "0")}`,
+    files[`../../drizzle-tracker/${tag}.sql`],
+  ]),
+);
+
+function applyAction(tx: DrizzleSqliteDODatabase, action: TrackerAction) {
+  if (action.type === "clearFound") {
+    const removed = tx.delete(items).where(eq(items.found, true)).returning({ id: items.id }).all();
+    return removed.length > 0;
+  }
+  const match = eq(items.id, action.id);
+  const current = tx.select().from(items).where(match).get();
+  if (!current) {
+    if (action.type !== "add") return false;
+    tx.insert(items).values({ id: action.id }).run();
+    return true;
+  }
+  if (action.type === "remove") {
+    tx.delete(items).where(match).run();
+    return true;
+  }
+
+  let { quantity, found, note } = current;
+  switch (action.type) {
+    case "add":
+      quantity = Math.min(MAX_QUANTITY, quantity + 1);
+      found = false;
+      break;
+    case "adjust":
+      quantity = Math.max(1, Math.min(MAX_QUANTITY, quantity + action.delta));
+      break;
+    case "found":
+      found = action.found;
+      break;
+    case "note":
+      note = action.note;
+      break;
+  }
+  if (quantity === current.quantity && found === current.found && note === current.note)
+    return false;
+  tx.update(items).set({ quantity, found, note }).where(match).run();
+  return true;
+}
+
+export class Tracker extends DurableObject<Env> {
+  readonly #db;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.#db = drizzle(ctx.storage);
+    void ctx.blockConcurrencyWhile(() => migrate(this.#db, { journal, migrations }));
+  }
+
+  create(name: string) {
+    this.#db
+      .insert(tracker)
+      .values({ singleton: 1, name: trackerNameSchema.parse(name) })
+      .run();
+  }
+
+  read(): TrackerSnapshot | null {
+    const metadata = this.#db.select().from(tracker).get();
+    if (!metadata) return null;
+    return {
+      name: metadata.name,
+      revision: metadata.revision,
+      items: this.#db.select().from(items).all(),
+    };
+  }
+
+  mutate(input: TrackerAction): TrackerSnapshot | null {
+    const action = trackerActionSchema.parse(input);
+    // An item removed by a game update can still be deleted from an old list.
+    if (action.type === "add" && !itemIds.has(action.id)) throw new Error("Unknown catalog item");
+    const metadata = this.#db.select().from(tracker).get();
+    if (!metadata) return null;
+
+    const changed = this.#db.transaction((tx) => {
+      if (!applyAction(tx, action)) return false;
+      tx.update(tracker)
+        .set({ revision: metadata.revision + 1 })
+        .where(eq(tracker.singleton, 1))
+        .run();
+      return true;
+    });
+    const snapshot = this.read();
+    if (changed) {
+      const payload = JSON.stringify(snapshot);
+      for (const socket of this.ctx.getWebSockets()) {
+        try {
+          socket.send(payload);
+        } catch {
+          // A disconnected viewer must not interrupt delivery to other viewers.
+          socket.close(1011, "Delivery failed");
+        }
+      }
+    }
+    return snapshot;
+  }
+
+  fetch(request: Request) {
+    if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("WebSocket upgrade required", { status: 426 });
+    }
+    const snapshot = this.read();
+    if (!snapshot) return new Response("Tracker not found", { status: 404 });
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.send(JSON.stringify(snapshot));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(socket: WebSocket) {
+    socket.close(1008, "Read-only stream");
+  }
+
+  webSocketClose(socket: WebSocket) {
+    socket.close();
+  }
+}

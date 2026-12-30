@@ -1,0 +1,65 @@
+:root {
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --mono: "IBM Plex Mono", monospace;
+  --accent: #f5b844;
+  --muted: #a4a69d;
+  --line: #3b3d36;
+  --ink: #f4f2e9;
+  --surface: #222420;
+  --ground: #121311;
+  --nav-height: 72px;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+}
+.site-header {
+  background: #161714;
+  border-bottom: 1px solid #35352e;
+}
+.nav-row,
+.tracker {
+  max-width: 1264px;
+  margin: auto;
+  padding-inline: 32px;
+}
+.nav-row {
+  height: calc(var(--nav-height) - 1px);
+  display: flex;
+  align-items: center;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink);
+  font: 700 28px/1 var(--display);
+  letter-spacing: 0.025em;
+}
+.brand b {
+  font-weight: 700;
+  color: var(--accent);
+}
+.tracker {
+  padding-block: 32px 72px;
+}
+@media (max-width: 600px) {
+  :root {
+    --nav-height: 60px;
+  }
+  .nav-row {
+    padding: 0 16px;
+  }
+  .brand {
+    font-size: 24px;
+    gap: 7px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .tracker {
+    padding: 24px 16px 48px;
+  }
+}

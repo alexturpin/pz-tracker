@@ -1,0 +1,36 @@
+import * as z from "zod";
+
+export const MAX_QUANTITY = 999;
+export const trackerNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a tracker name.")
+  .max(60, "Use 60 characters or fewer.");
+export const noteSchema = z.string().trim().max(240, "Use 240 characters or fewer.");
+export const trackerIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const id = z.string().min(1).max(200);
+
+export const trackerActionSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("add"), id }),
+  z.strictObject({ type: z.literal("adjust"), id, delta: z.literal([1, -1]) }),
+  z.strictObject({ type: z.literal("found"), id, found: z.boolean() }),
+  z.strictObject({ type: z.literal("note"), id, note: noteSchema }),
+  z.strictObject({ type: z.literal("remove"), id }),
+  z.strictObject({ type: z.literal("clearFound") }),
+]);
+
+const trackerItemSchema = z.object({
+  id,
+  quantity: z.int().min(1).max(MAX_QUANTITY),
+  found: z.boolean(),
+  note: noteSchema,
+});
+export const snapshotSchema = z.object({
+  name: trackerNameSchema,
+  revision: z.int().nonnegative(),
+  items: z.array(trackerItemSchema),
+});
+
+export type TrackerAction = z.infer<typeof trackerActionSchema>;
+export type TrackerItem = z.infer<typeof trackerItemSchema>;
+export type TrackerSnapshot = z.infer<typeof snapshotSchema>;

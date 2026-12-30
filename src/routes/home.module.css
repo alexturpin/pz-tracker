@@ -1,0 +1,149 @@
+.home {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100svh - var(--nav-height));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  --height: clamp(260px, min(36vw, 55svh, calc((100svh - 392px) / 0.76)), 660px);
+  padding: calc(var(--height) * 0.76) 18px 28px;
+  background: radial-gradient(ellipse at 50% 30%, #30251b55, transparent 75%);
+}
+.scene {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  height: var(--height);
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 53%;
+  mask-image: linear-gradient(#000 49%, #000e 65%, #0008 80%, transparent 100%);
+}
+.panel,
+.recent {
+  width: min(100%, 524px);
+}
+.panel {
+  padding: 33px 40px 30px;
+  border: 1px solid #46453b;
+  background: linear-gradient(140deg, #23241f, #1c1e1a);
+  border-radius: 10px;
+  box-shadow:
+    0 16px 46px #0005,
+    inset 0 1px #ffffff05;
+}
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 26px;
+}
+.titleRow::before,
+.titleRow::after {
+  content: "";
+  height: 16px;
+  width: 19px;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 7px);
+  transform: skew(-23deg);
+}
+.titleRow h1 {
+  font: 700 42px/1.1 var(--display);
+  letter-spacing: 0.012em;
+  margin: 0;
+  text-transform: uppercase;
+}
+.panel .label {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.panel .input {
+  font-size: 16px;
+  background: #131411;
+  height: 50px;
+  color: var(--ink);
+  border: 1px solid #515248;
+}
+.panel .input::placeholder {
+  color: #86877f;
+}
+.panel .input:focus {
+  border-color: var(--accent);
+}
+.panel .input[data-error] {
+  border-color: var(--mantine-color-red-5);
+}
+.panel .create {
+  height: 50px;
+  margin-top: 18px;
+  font-weight: 700;
+  color: #21190a;
+  box-shadow:
+    inset 0 1px #fff2,
+    0 2px 2px #0002;
+}
+.recent {
+  margin-top: 26px;
+}
+.recent h2,
+.recent a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.recent h2 {
+  margin: 0 0 12px;
+  font: 700 22px/1.2 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+.recent h2 svg {
+  color: var(--accent);
+}
+.recentRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recentRow + .recentRow {
+  margin-top: 8px;
+}
+.recent a {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 12px 16px;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.recent a svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.recent a:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@media (max-width: 600px) {
+  .home {
+    --height: clamp(215px, 62vw, 310px);
+    padding-inline: 14px;
+  }
+  .panel {
+    padding: 26px 20px;
+  }
+  .titleRow {
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .titleRow h1 {
+    font-size: clamp(26px, 8.3vw, 38px);
+  }
+}

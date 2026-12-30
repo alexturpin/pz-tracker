@@ -1,0 +1,147 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { exports } from "cloudflare:workers";
+import { expect, test } from "vitest";
+import { itemIds } from "../catalog/ids";
+import { MAX_QUANTITY } from "../tracker/model";
+import journal from "../../drizzle-tracker/meta/_journal.json";
+
+const [id, otherId] = itemIds;
+const upgrade = { headers: { Upgrade: "websocket" } };
+const url = "https://tracker.test/live";
+
+function newTracker() {
+  return exports.Tracker.get(exports.Tracker.newUniqueId());
+}
+
+test("uncreated trackers stay absent and catalog validation precedes writes", async () => {
+  const stub = newTracker();
+  expect(await stub.read()).toBeNull();
+  expect(await stub.mutate({ type: "add", id })).toBeNull();
+  const missing = await stub.fetch(url, upgrade);
+  expect(missing.status).toBe(404);
+  await missing.text();
+  await runInDurableObject(stub, (instance) => {
+    expect(() => instance.create("  ")).toThrow();
+  });
+  await stub.create("Team");
+  await runInDurableObject(stub, (instance) => {
+    expect(() => instance.create("Rename")).toThrow();
+    expect(() => instance.mutate({ type: "note", id, note: "x".repeat(241) })).toThrow();
+    expect(() => instance.mutate({ type: "add", id: "not-in-the-catalog" })).toThrow(
+      "Unknown catalog item",
+    );
+  });
+  expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [] });
+});
+
+test("duplicate and concurrent adds increment quantities without losing notes", async () => {
+  const stub = newTracker();
+  await stub.create("Team");
+  await stub.mutate({ type: "add", id });
+  await stub.mutate({ type: "note", id, note: "East store" });
+  await stub.mutate({ type: "found", id, found: true });
+  await Promise.all([stub.mutate({ type: "add", id }), stub.mutate({ type: "add", id })]);
+  expect(await stub.read()).toEqual({
+    name: "Team",
+    revision: 5,
+    items: [{ id, quantity: 3, found: false, note: "East store" }],
+  });
+  await stub.mutate({ type: "adjust", id, delta: -1 });
+  await stub.mutate({ type: "add", id: otherId });
+  await stub.mutate({ type: "found", id: otherId, found: true });
+  expect((await stub.mutate({ type: "clearFound" }))?.items).toEqual([
+    { id, quantity: 2, found: false, note: "East store" },
+  ]);
+  expect((await stub.mutate({ type: "remove", id }))?.items).toEqual([]);
+});
+
+test("quantity limits and stale edits do not advance the revision", async () => {
+  const stub = newTracker();
+  await stub.create("Team");
+  await stub.mutate({ type: "note", id, note: "Removed" });
+  const initial = await stub.mutate({ type: "add", id });
+  expect(initial?.revision).toBe(1);
+  expect(await stub.mutate({ type: "adjust", id, delta: -1 })).toEqual(initial);
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("UPDATE items SET quantity = ?", MAX_QUANTITY);
+  });
+  expect(await stub.mutate({ type: "add", id })).toEqual({
+    ...initial,
+    items: [{ id, found: false, note: "", quantity: MAX_QUANTITY }],
+  });
+});
+
+test("a failed revision update rolls back the item edit", async () => {
+  const stub = newTracker();
+  await stub.create("Team");
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec(`
+      CREATE TRIGGER reject_revision BEFORE UPDATE ON tracker
+      BEGIN SELECT RAISE(ABORT, 'revision update failed'); END
+    `);
+  });
+  await runInDurableObject(stub, (instance) => {
+    expect(() => instance.mutate({ type: "add", id })).toThrow("revision update failed");
+  });
+  expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [] });
+});
+
+function nextMessage(socket: WebSocket) {
+  return new Promise<unknown>((resolve) => {
+    socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data))), {
+      once: true,
+    });
+  });
+}
+
+test("isolated tracker data survives eviction without repeating migrations", async () => {
+  const stub = newTracker();
+  const other = newTracker();
+  await stub.create("North");
+  await other.create("South");
+  const initial = await stub.mutate({ type: "add", id });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(initial);
+  expect(await other.read()).toEqual({ name: "South", revision: 0, items: [] });
+  const migrations = await runInDurableObject(stub, (_, state) =>
+    state.storage.sql.exec("SELECT * FROM __drizzle_migrations").toArray(),
+  );
+  expect(migrations).toHaveLength(journal.entries.length);
+});
+
+test("the hibernating stream pushes initial and updated snapshots and rejects writes", async () => {
+  const stub = newTracker();
+  await stub.create("Team");
+  const initial = await stub.mutate({ type: "add", id });
+  const ordinary = await stub.fetch(url);
+  expect(ordinary.status).toBe(426);
+  await ordinary.text();
+  async function subscribe() {
+    const response = await stub.fetch(url, upgrade);
+    expect(response.status).toBe(101);
+    const socket = response.webSocket!;
+    const first = nextMessage(socket);
+    socket.accept();
+    expect(await first).toEqual(initial);
+    return socket;
+  }
+  const socket = await subscribe();
+  const peer = await subscribe();
+  try {
+    expect(await runInDurableObject(stub, (_, state) => state.getWebSockets().length)).toBe(2);
+    await evictDurableObject(stub);
+    const pending = Promise.all([nextMessage(socket), nextMessage(peer)]);
+    const changed = await stub.mutate({ type: "found", id, found: true });
+    expect(await pending).toEqual([changed, changed]);
+    const closed = new Promise<number>((resolve) => {
+      socket.addEventListener("close", (event) => resolve(event.code), { once: true });
+    });
+    socket.send(JSON.stringify({ type: "remove", id }));
+    expect(await closed).toBe(1008);
+    expect(await stub.read()).toEqual(changed);
+  } finally {
+    socket.close();
+    peer.close();
+  }
+});

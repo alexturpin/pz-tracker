@@ -1,0 +1,85 @@
+// The generated vanilla files have one module each. Match closing braces by
+// indentation because some items include nested fluid components.
+export function parseItems(source: string) {
+  const moduleName = source.match(/^\s*module\s+(\w+)/m)?.[1];
+  if (!moduleName) throw new Error("Missing item module");
+
+  const rows = [];
+  for (const [, , name, body] of source.matchAll(/^([ \t]*)item\s+(\w+)\s*\{([\s\S]*?)^\1\}/gm)) {
+    if (/^test|debug|_dummy$|^moveable$/i.test(name)) continue;
+    const fields = new Map<string, string>();
+    for (const [, key, value] of body.matchAll(/^\s*(\w+)\s*=\s*(.*?),?\s*$/gm)) {
+      fields.set(key.toLowerCase(), value.trim());
+    }
+    const category = fields.get("displaycategory") ?? "Item";
+    if (
+      category === "Hidden" ||
+      ["hidden", "obsolete"].some((key) => fields.get(key)?.toLowerCase() === "true")
+    )
+      continue;
+    const icons = [fields.get("icon") ?? "", ...(fields.get("iconsfortexture") ?? "").split(";")]
+      .filter((icon) => icon && icon !== "default")
+      .map((icon) => "item_" + icon.trim().toLowerCase());
+    const tile = fields.get("worldobjectsprite")?.toLowerCase();
+    if (tile) {
+      icons.push(tile);
+      // Some shipped scripts refer to older tile names or have spelling errors.
+      const corrected = tile
+        .replace("crafting_ore_01_", "crafting_ore_")
+        .replace("hodspitality", "hospitality");
+      if (corrected !== tile) icons.push(corrected);
+      // Build 42 references a removed sink tile. Use the metal dishwasher
+      // from newtiledefinitions.tiles.txt if the original sprite is absent.
+      if (name === "Mov_IndustrialDishwasher") icons.push("appliances_cooking_01_77");
+    }
+    rows.push({
+      id: moduleName + "." + name,
+      category,
+      icons,
+    });
+  }
+  return rows;
+}
+
+export function parsePack(buffer: Buffer, wanted: Set<string>) {
+  if (buffer.toString("ascii", 0, 4) !== "PZPK" || buffer.readUInt32LE(4) !== 1) {
+    throw new Error("Expected a version 1 Project Zomboid texture pack");
+  }
+  let offset = 8;
+  function readInt() {
+    const n = buffer.readUInt32LE(offset);
+    offset += 4;
+    return n;
+  }
+  function readBlock() {
+    const size = readInt();
+    const start = offset;
+    offset += size;
+    if (offset > buffer.length) throw new Error("Truncated texture pack");
+    return buffer.subarray(start, offset);
+  }
+  const pages = [];
+  const pageCount = readInt();
+  for (let i = 0; i < pageCount; i++) {
+    readBlock(); // page name
+    const count = readInt();
+    readInt(); // alpha flag
+    const sprites = [];
+    for (let j = 0; j < count; j++) {
+      const name = readBlock().toString().toLowerCase();
+      if (!wanted.has(name)) {
+        offset += 32;
+        continue;
+      }
+      const crop = { left: readInt(), top: readInt(), width: readInt(), height: readInt() };
+      const left = readInt(),
+        top = readInt();
+      const right = readInt() - left - crop.width;
+      const bottom = readInt() - top - crop.height;
+      sprites.push({ name, crop, padding: { left, top, right, bottom } });
+    }
+    const png = readBlock();
+    if (sprites.length) pages.push({ png, sprites });
+  }
+  return pages;
+}

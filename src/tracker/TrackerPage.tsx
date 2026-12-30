@@ -1,0 +1,276 @@
+import { useState } from "react";
+import { ActionIcon, Button, Checkbox, Group, Progress, Text, Title } from "@mantine/core";
+import { modals } from "@mantine/modals";
+import { notifications } from "@mantine/notifications";
+import {
+  IconCheck,
+  IconClipboardCheck,
+  IconLink,
+  IconMinus,
+  IconNotes,
+  IconPlus,
+  IconTrash,
+} from "@tabler/icons-react";
+import { itemsById, variant } from "../catalog";
+import { ItemIcon, ItemSearch } from "./ItemSearch";
+import { NoteEditor } from "./NoteEditor";
+import { MAX_QUANTITY, type TrackerAction, type TrackerItem, type TrackerSnapshot } from "./model";
+import styles from "./TrackerPage.module.css";
+
+type TrackerProps = {
+  tracker: TrackerSnapshot;
+  send: (action: TrackerAction) => Promise<void>;
+};
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    notifications.show({
+      id: "copied",
+      title: "Link copied",
+      message: "Anyone with this link can edit the tracker.",
+      icon: <IconCheck aria-hidden="true" size={18} />,
+    });
+  } catch {
+    notifications.show({
+      id: "copy-error",
+      color: "red",
+      message: "Copy the tracker link from your address bar.",
+    });
+  }
+}
+
+type RowProps = {
+  item: TrackerItem;
+  update: (action: TrackerAction) => void;
+  edit: (item: TrackerItem) => void;
+};
+
+function ItemRow({ item, update, edit }: RowProps) {
+  const { id, quantity, found, note } = item;
+  const info = itemsById.get(id);
+  const label = info?.label ?? id;
+  const detail = info ? variant(info) : "";
+  const noteLabel = note ? "Edit note" : "Add note";
+  return (
+    <li className={styles.row} data-found={found}>
+      <Checkbox
+        aria-label={found ? `Return ${label} to wanted` : `Mark ${label} as found`}
+        size="md"
+        color="var(--accent)"
+        iconColor="#181914"
+        checked={found}
+        onChange={() => update({ type: "found", id, found: !found })}
+      />
+      <ItemIcon item={info} />
+      <div className={styles.details}>
+        <span className={styles.name}>{label}</span>
+        {detail && <small>{detail}</small>}
+        {note && <p className={styles.note}>{note}</p>}
+      </div>
+      <div className={styles.actions}>
+        {found ? (
+          <span className={styles.meta}>×{quantity}</span>
+        ) : (
+          <div className={styles.stepper}>
+            <ActionIcon
+              size={32}
+              variant="subtle"
+              color="gray"
+              disabled={quantity <= 1}
+              aria-label={`Decrease ${label} quantity`}
+              onClick={() => update({ type: "adjust", id, delta: -1 })}
+            >
+              <IconMinus size={16} aria-hidden="true" />
+            </ActionIcon>
+            <span aria-live="polite">{quantity}</span>
+            <ActionIcon
+              size={32}
+              variant="subtle"
+              color="gray"
+              disabled={quantity >= MAX_QUANTITY}
+              aria-label={`Increase ${label} quantity`}
+              onClick={() => update({ type: "adjust", id, delta: 1 })}
+            >
+              <IconPlus size={16} aria-hidden="true" />
+            </ActionIcon>
+          </div>
+        )}
+        <ActionIcon
+          title={noteLabel}
+          aria-label={`${noteLabel} for ${label}`}
+          onClick={() => edit(item)}
+          size={34}
+          variant="subtle"
+          color={note ? "var(--accent)" : "gray"}
+        >
+          <IconNotes size={19} aria-hidden="true" />
+        </ActionIcon>
+        <ActionIcon
+          title="Remove item"
+          aria-label={`Remove ${label}`}
+          size={34}
+          variant="subtle"
+          color="gray"
+          onClick={() =>
+            modals.openConfirmModal({
+              title: "Remove item?",
+              children: (
+                <Text size="sm">Remove {label} and its notes from this tracker for everyone?</Text>
+              ),
+              labels: { confirm: "Remove", cancel: "Cancel" },
+              confirmProps: { color: "red" },
+              onConfirm: () => update({ type: "remove", id }),
+            })
+          }
+        >
+          <IconTrash size={18} aria-hidden="true" />
+        </ActionIcon>
+      </div>
+    </li>
+  );
+}
+
+function EmptyList({ complete }: { complete: boolean }) {
+  return (
+    <div className={styles.empty}>
+      {complete ? (
+        <IconClipboardCheck size={40} color="var(--accent)" aria-hidden="true" />
+      ) : (
+        <Group gap={6} justify="center">
+          {["Base.Axe", "Base.Crowbar", "Base.Hammer"].map((id) => (
+            <ItemIcon item={itemsById.get(id)} key={id} />
+          ))}
+        </Group>
+      )}
+      <Text fw={600} mt="sm">
+        {complete ? "Everything found" : "What do you need?"}
+      </Text>
+      <Text size="sm" c="var(--muted)" mt={4}>
+        {complete
+          ? "Uncheck an item below to put it back on the list."
+          : "Search above and select an item to start your list."}
+      </Text>
+    </div>
+  );
+}
+
+export function TrackerPage({ tracker, send }: TrackerProps) {
+  const [editing, setEditing] = useState<TrackerItem>();
+  const groups = new Map<string, TrackerItem[]>();
+  const found: TrackerItem[] = [];
+  for (const item of tracker.items) {
+    if (item.found) {
+      found.push(item);
+    } else {
+      const category = itemsById.get(item.id)?.category ?? "Other";
+      const group = groups.get(category) ?? [];
+      group.push(item);
+      groups.set(category, group);
+    }
+  }
+  const total = tracker.items.length;
+  const update = (action: TrackerAction) => {
+    // The shared tracker displays a notification on failure.
+    void send(action).catch(() => undefined);
+  };
+  const row = (item: TrackerItem) => (
+    <ItemRow key={item.id} item={item} update={update} edit={setEditing} />
+  );
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.heading}>
+        <Title order={1} className={styles.title}>
+          {tracker.name}
+        </Title>
+        <Button
+          onClick={() => void copyLink()}
+          leftSection={<IconLink size={18} aria-hidden="true" />}
+        >
+          Copy link
+        </Button>
+      </div>
+      <ItemSearch list={tracker.items} onAdd={(id) => send({ type: "add", id })} />
+      <section>
+        <Group className={styles.bar} justify="space-between">
+          <Title order={2} className={styles.section}>
+            Wanted <span>{total - found.length}</span>
+          </Title>
+          {total > 0 && (
+            <Group gap="sm">
+              <span className={styles.meta}>
+                {found.length}/{total} found
+              </span>
+              <Progress
+                className={styles.progress}
+                value={(100 * found.length) / total}
+                size={5}
+                aria-label="Items found"
+              />
+            </Group>
+          )}
+        </Group>
+        {groups.size === 0 ? (
+          <EmptyList complete={total > 0} />
+        ) : (
+          <div className={styles.groups}>
+            {Array.from(groups.keys())
+              .sort()
+              .map((category) => (
+                <section className={styles.panel} key={category}>
+                  <h3 className={styles.category}>{category}</h3>
+                  <ul className={styles.list}>{groups.get(category)?.map(row)}</ul>
+                </section>
+              ))}
+          </div>
+        )}
+      </section>
+      <section>
+        <Group className={styles.bar} justify="space-between">
+          <Title order={2} className={styles.section}>
+            Found <span>{found.length}</span>
+          </Title>
+          {found.length > 0 && (
+            <Button
+              variant="subtle"
+              color="gray"
+              size="compact-sm"
+              leftSection={<IconTrash size={15} aria-hidden="true" />}
+              onClick={() =>
+                modals.openConfirmModal({
+                  title: "Clear found items?",
+                  children: (
+                    <Text size="sm">
+                      All items marked as found and their notes will be removed for everyone.
+                    </Text>
+                  ),
+                  labels: { confirm: "Clear found", cancel: "Cancel" },
+                  confirmProps: { color: "red" },
+                  onConfirm: () => update({ type: "clearFound" }),
+                })
+              }
+            >
+              Clear found
+            </Button>
+          )}
+        </Group>
+        {found.length ? (
+          <ul className={`${styles.panel} ${styles.list}`}>{found.map(row)}</ul>
+        ) : (
+          <Text size="sm" c="var(--muted)">
+            Checked items will appear here.
+          </Text>
+        )}
+      </section>
+      {editing && (
+        <NoteEditor
+          item={editing}
+          currentNote={tracker.items.find((item) => item.id === editing.id)?.note}
+          onSave={(note) => send({ type: "note", id: editing.id, note })}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+    </div>
+  );
+}

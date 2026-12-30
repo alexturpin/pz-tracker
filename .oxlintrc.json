@@ -1,0 +1,9 @@
+{
+  "ignorePatterns": [
+    ".agents/**",
+    ".cloudflare/**",
+    "dist/**",
+    ".tanstack/**",
+    "src/routeTree.gen.ts"
+  ]
+}

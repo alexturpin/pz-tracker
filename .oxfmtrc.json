@@ -1,0 +1,13 @@
+{
+  "ignorePatterns": [
+    ".agents/**",
+    ".cloudflare/**",
+    "dist/**",
+    ".tanstack/**",
+    "src/routeTree.gen.ts",
+    "drizzle-tracker/meta/**",
+    "src/catalog/generated/**",
+    "pnpm-lock.yaml",
+    "skills-lock.json"
+  ]
+}
