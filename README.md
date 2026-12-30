@@ -42,6 +42,8 @@ Adding an existing item increments its quantity up to 999 and returns it to Want
 
 ## Manual deployment
 
+To publish on a custom hostname, set `PZ_DOMAIN` in your ignored `.env` file before building. Use the hostname alone, without a scheme or path. This disables the default Workers subdomain and preview URLs. Set it again in any new checkout used to deploy.
+
 Pushing to GitHub never triggers a release. From a local checkout with dependencies installed and the game available, run `pnpm run deploy:check` to regenerate the catalogue, run validation and verify the production Worker and its bundled icons. This check does not upload anything.
 
 When ready to publish, sign in with `pnpm exec cf auth login` if needed and confirm the target account with `pnpm exec cf auth whoami`. Run `pnpm run deploy` to repeat the checks and upload the verified build to the `pz-tracker` Worker. The build includes local edits and is tagged with the current Git commit. Each tracker stores its data in its own Durable Object.
