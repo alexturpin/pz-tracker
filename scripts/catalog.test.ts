@@ -1,6 +1,28 @@
 import { Buffer } from "node:buffer";
 import { expect, it } from "vitest";
-import { parseItems, parsePack } from "./catalog";
+import { itemLabel, parseItems, parsePack } from "./catalog";
+
+it("shortens only numbered skill books", () => {
+  expect(itemLabel("SkillBook", 'Cooking IV: "Salt: A History"')).toBe("Cooking IV");
+  expect(itemLabel("SkillBook", "Set of Cooking Books")).toBe("Set of Cooking Books");
+  expect(itemLabel("Literature", "Volume I: The Beginning")).toBe("Volume I: The Beginning");
+});
+
+it("reads skill book mask colors in RGB order, including zero channels", () => {
+  const [book] = parseItems(`module Base
+{
+    item BookExample1
+    {
+        DisplayCategory = SkillBook,
+        Icon = Book_Generic,
+        IconColorMask = Book_Generic_Mask,
+        ColorBlue = 0,
+        ColorGreen = 10,
+        ColorRed = 80,
+    }
+}`);
+  expect(book.tint).toEqual({ mask: "item_book_generic_mask", rgb: [80, 10, 0] });
+});
 
 it("retains item IDs and icon choices across nested script components", () => {
   expect(

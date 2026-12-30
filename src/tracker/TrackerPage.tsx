@@ -12,6 +12,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { itemsById, variant } from "../catalog";
+import { bookColumns } from "./bookColumns";
 import { ItemIcon, ItemSearch } from "./ItemSearch";
 import { NoteEditor } from "./NoteEditor";
 import { MAX_QUANTITY, type TrackerAction, type TrackerItem, type TrackerSnapshot } from "./model";
@@ -177,6 +178,16 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
   const row = (item: TrackerItem) => (
     <ItemRow key={item.id} item={item} update={update} edit={setEditing} />
   );
+  const renderList = (items: TrackerItem[], allowSplit: boolean) => {
+    const books = items.every((item) => itemsById.get(item.id)?.category === "Skill Book");
+    const [first, second] = books ? bookColumns(items, allowSplit) : [items];
+    return (
+      <div className={styles.columns}>
+        <ul className={styles.list}>{first.map(row)}</ul>
+        {second && <ul className={styles.list}>{second.map(row)}</ul>}
+      </div>
+    );
+  };
 
   return (
     <div className={styles.page}>
@@ -220,7 +231,7 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
               .map((category) => (
                 <section className={styles.panel} key={category}>
                   <h3 className={styles.category}>{category}</h3>
-                  <ul className={styles.list}>{groups.get(category)?.map(row)}</ul>
+                  {renderList(groups.get(category)!, groups.size === 1)}
                 </section>
               ))}
           </div>
@@ -256,7 +267,7 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
           )}
         </Group>
         {found.length ? (
-          <ul className={`${styles.panel} ${styles.list}`}>{found.map(row)}</ul>
+          <div className={styles.panel}>{renderList(found, true)}</div>
         ) : (
           <Text size="sm" c="var(--muted)">
             Checked items will appear here.

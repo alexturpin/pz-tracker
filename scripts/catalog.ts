@@ -1,3 +1,17 @@
+export function itemLabel(category: string, label: string) {
+  return category === "SkillBook" ? label.replace(/ (I{1,3}|IV|V):.*$/, " $1") : label;
+}
+
+function bookTint(fields: Map<string, string>) {
+  const mask = fields.get("iconcolormask");
+  if (!mask) return;
+  const rgb = ["red", "green", "blue"].map((key) => Number(fields.get("color" + key)));
+  if (rgb.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) {
+    throw new Error("Invalid book color for " + mask);
+  }
+  return { mask: "item_" + mask.toLowerCase(), rgb };
+}
+
 // The generated vanilla files have one module each. Match closing braces by
 // indentation because some items include nested fluid components.
 export function parseItems(source: string) {
@@ -36,6 +50,7 @@ export function parseItems(source: string) {
       id: moduleName + "." + name,
       category,
       icons,
+      tint: category === "SkillBook" ? bookTint(fields) : undefined,
     });
   }
   return rows;
