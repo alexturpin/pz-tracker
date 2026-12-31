@@ -33,7 +33,7 @@ test("uncreated trackers stay absent and catalog validation precedes writes", as
       "Unknown catalog item",
     );
   });
-  expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [] });
+  expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [], pins: [] });
 });
 
 test("recordings on the same VHS type can be tracked independently", async () => {
@@ -57,7 +57,7 @@ test("collection edits preserve notes and quantities and treat absent items as o
   const ids = Object.values(collections).map(({ items }) => items[0].id);
   const book = ids[0];
   const own = (owned: boolean) => stub.mutate({ type: "ownership", ids, owned });
-  expect(await own(true)).toMatchObject({ revision: 0, items: [] });
+  expect(await own(true)).toMatchObject({ revision: 0, items: [], pins: [] });
   await stub.mutate({ type: "add", id: book });
   await stub.mutate({ type: "adjust", id: book, delta: 1 });
   await stub.mutate({ type: "note", id: book, note: "Both bases" });
@@ -87,7 +87,7 @@ test("a whole collection is one validated revision and one live update", async (
   const initial = nextMessage(socket);
   socket.accept();
   try {
-    expect(await initial).toMatchObject({ revision: 0, items: [] });
+    expect(await initial).toMatchObject({ revision: 0, items: [], pins: [] });
     const pending = nextMessage(socket);
     const changed = await stub.mutate({ type: "ownership", ids, owned: false });
     expect(changed?.revision).toBe(1);
@@ -111,6 +111,7 @@ test("duplicate and concurrent adds increment quantities without losing notes", 
   expect(await stub.read()).toEqual({
     name: "Team",
     revision: 5,
+    pins: [],
     items: [{ id, quantity: 3, found: false, note: "East store" }],
   });
   await stub.mutate({ type: "adjust", id, delta: -1 });
@@ -150,7 +151,7 @@ test("a failed revision update rolls back the item edit", async () => {
   await runInDurableObject(stub, (instance) => {
     expect(() => instance.mutate({ type: "add", id })).toThrow("revision update failed");
   });
-  expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [] });
+  expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [], pins: [] });
 });
 
 function nextMessage(socket: WebSocket) {
@@ -161,6 +162,68 @@ function nextMessage(socket: WebSocket) {
   });
 }
 
+test("an existing list gains persistent pins without changing its items", async () => {
+  const stub = newTracker();
+  await stub.create("Original");
+  const initial = await stub.mutate({ type: "add", id });
+  // Recreate the pre-map schema in this isolated test object.
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("DROP TABLE pins");
+    state.storage.sql.exec(
+      "DELETE FROM __drizzle_migrations WHERE created_at = ?",
+      journal.entries[1].when,
+    );
+  });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(initial);
+  const point = { x: 112, y: 303, z: 1, label: "Fuel" };
+  const withPin = await stub.mutate({ type: "pin", ...point });
+  expect(withPin).toEqual({ ...initial, revision: 2, pins: [{ ...point, id: 1 }] });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(withPin);
+  expect(await stub.mutate({ type: "unpin", id: 1 })).toEqual({ ...initial, revision: 3 });
+  expect(await stub.mutate({ type: "unpin", id: 1 })).toEqual({ ...initial, revision: 3 });
+});
+
+test("only map viewers receive transient positions and all viewers get pins", async () => {
+  const stub = newTracker(),
+    peer = newTracker();
+  await stub.create("Map");
+  await peer.create("Other");
+  const sockets = await Promise.all(
+    [
+      stub.fetch(url + "?map=1", upgrade),
+      stub.fetch(url, upgrade),
+      peer.fetch(url + "?map=1", upgrade),
+    ].map(async (res) => {
+      const socket = (await res).webSocket!;
+      const first = nextMessage(socket);
+      socket.accept();
+      await first;
+      return socket;
+    }),
+  );
+  try {
+    await evictDurableObject(stub);
+    const [map, list, other] = sockets;
+    const positions = { players: [{ name: "Alex", x: 112.1, y: 331, z: 1 }] };
+    const one = nextMessage(map),
+      two = nextMessage(list),
+      three = nextMessage(other);
+    expect(await stub.positions(positions)).toBe(true);
+    expect(await one).toEqual({ type: "positions", ...positions });
+    expect(await stub.read()).toEqual({ name: "Map", items: [], pins: [], revision: 0 });
+    const update = nextMessage(map);
+    const snapshot = await stub.mutate({ type: "pin", label: "A", x: 112, y: 331, z: 1 });
+    expect(await update).toEqual(snapshot);
+    expect(await two).toEqual(snapshot);
+    const otherSnapshot = await peer.mutate({ type: "add", id });
+    expect(await three).toEqual(otherSnapshot);
+  } finally {
+    for (const socket of sockets) socket.close();
+  }
+});
+
 test("isolated tracker data survives eviction without repeating migrations", async () => {
   const stub = newTracker();
   const other = newTracker();
@@ -169,7 +232,7 @@ test("isolated tracker data survives eviction without repeating migrations", asy
   const initial = await stub.mutate({ type: "add", id });
   await evictDurableObject(stub);
   expect(await stub.read()).toEqual(initial);
-  expect(await other.read()).toEqual({ name: "South", revision: 0, items: [] });
+  expect(await other.read()).toEqual({ name: "South", revision: 0, items: [], pins: [] });
   const migrations = await runInDurableObject(stub, (_, state) =>
     state.storage.sql.exec("SELECT * FROM __drizzle_migrations").toArray(),
   );

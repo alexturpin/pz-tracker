@@ -8,6 +8,13 @@
       "when": 1798651495467,
       "tag": "0000_tracker",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798686349897,
+      "tag": "0001_map_pins",
+      "breakpoints": true
     }
   ]
 }

@@ -13,3 +13,11 @@ export const items = sqliteTable("items", {
   found: integer({ mode: "boolean" }).notNull().default(false),
   note: text().notNull().default(""),
 });
+
+export const pins = sqliteTable("pins", {
+  id: integer().primaryKey({ autoIncrement: true }),
+  label: text().notNull(),
+  x: integer().notNull(),
+  y: integer().notNull(),
+  z: integer().notNull(),
+});

@@ -14,13 +14,14 @@ type CollectionProps = {
   list: TrackerItem[];
   selected: CollectionKey;
   view: TrackerSearch["view"];
+  mapReturn?: TrackerSearch;
   update: (action: TrackerAction) => void;
 };
 
 const volumes = ["I", "II", "III", "IV", "V"];
 const keys = Object.keys(collections) as CollectionKey[];
 
-export function Collection({ list, selected, view, update }: CollectionProps) {
+export function Collection({ list, selected, view, update, mapReturn }: CollectionProps) {
   const navigate = route.useNavigate();
   const missing = new Set(list.filter((item) => !item.found).map((item) => item.id));
   const current = collections[selected];
@@ -115,7 +116,11 @@ export function Collection({ list, selected, view, update }: CollectionProps) {
         {keys.map((key) => {
           const { label, items } = collections[key];
           return (
-            <route.Link key={key} className={styles.option} {...trackerDestination(key, view)}>
+            <route.Link
+              key={key}
+              className={styles.option}
+              {...trackerDestination(key, view, undefined, mapReturn)}
+            >
               {label}{" "}
               <span>
                 {count(items)}/{items.length}
@@ -139,6 +144,7 @@ export function Collection({ list, selected, view, update }: CollectionProps) {
               value={view ?? "categories"}
               onChange={(next) =>
                 void navigate({
+                  state: { mapReturn },
                   search: {
                     collection: selected,
                     view: next === "alphabetical" ? next : undefined,

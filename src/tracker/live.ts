@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { maxAge, positionSchema, type Player } from "../map/positions";
 import { notifications } from "@mantine/notifications";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -18,13 +19,16 @@ function publish(previous: TrackerSnapshot | null | undefined, next: TrackerSnap
   return previous && previous.revision >= next.revision ? previous : next;
 }
 
-export function useTracker(id: string) {
+export function useTracker(id: string, map: boolean) {
+  const [players, setPlayers] = useState<Player[]>([]);
   const client = useQueryClient();
   const { data: tracker } = useSuspenseQuery(trackerQuery(id));
   const edit = useServerFn(editTracker);
 
   useEffect(() => {
     const url = new URL(`/t/${id}/live`, window.location.href);
+    if (map) url.searchParams.set("map", "1");
+    let expiry: number | undefined;
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     let socket: WebSocket | undefined;
     let timer: number | undefined;
@@ -38,7 +42,15 @@ export function useTracker(id: string) {
       connection.onmessage = ({ data }) => {
         if (socket !== connection) return;
         try {
-          const next = snapshotSchema.parse(JSON.parse(data));
+          const message = JSON.parse(data);
+          if (map && message.type === "positions") {
+            const next = positionSchema.parse({ players: message.players });
+            setPlayers(next.players);
+            window.clearTimeout(expiry);
+            expiry = window.setTimeout(() => setPlayers([]), maxAge);
+            return;
+          }
+          const next = snapshotSchema.parse(message);
           client.setQueryData(trackerQuery(id).queryKey, (prev) => publish(prev, next));
           attempts = 0;
         } catch {
@@ -51,6 +63,8 @@ export function useTracker(id: string) {
       };
     }
     function disconnect() {
+      window.clearTimeout(expiry);
+      setPlayers([]);
       window.clearTimeout(timer);
       socket?.close();
       socket = undefined;
@@ -65,7 +79,7 @@ export function useTracker(id: string) {
       window.removeEventListener("pagehide", disconnect);
       window.removeEventListener("pageshow", connect);
     };
-  }, [client, id]);
+  }, [client, id, map]);
 
   async function send(action: TrackerAction) {
     try {
@@ -82,5 +96,5 @@ export function useTracker(id: string) {
       throw error;
     }
   }
-  return { tracker, send };
+  return { tracker, send, players };
 }

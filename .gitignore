@@ -1,6 +1,7 @@
 node_modules
 src/catalog/generated/
 public/catalog/
+public/map/
 .DS_Store
 dist
 dist-ssr

@@ -9,8 +9,20 @@ export const trackerNameSchema = z
 export const noteSchema = z.string().trim().max(240, "Use 240 characters or fewer.");
 export const trackerIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().min(1).max(200);
+export const pinLabel = z.string().trim().min(1, "Enter a pin name.").max(48);
+export const pinSchema = z.object({
+  label: pinLabel,
+  x: z.int().min(0).max(19967),
+  y: z.int().min(0).max(16127),
+  z: z.int().min(-17).max(29),
+});
+const savedPin = pinSchema.extend({ id: z.int().positive() });
+export type Pin = z.infer<typeof savedPin>;
+export const MAX_PINS = 200;
 
 export const trackerActionSchema = z.discriminatedUnion("type", [
+  pinSchema.extend({ type: z.literal("pin") }).strict(),
+  z.strictObject({ type: z.literal("unpin"), id: z.int().positive() }),
   z.strictObject({ type: z.literal("add"), id }),
   z.strictObject({ type: z.literal("adjust"), id, delta: z.literal([1, -1]) }),
   z.strictObject({ type: z.literal("found"), id, found: z.boolean() }),
@@ -34,6 +46,7 @@ export const snapshotSchema = z.object({
   name: trackerNameSchema,
   revision: z.int().nonnegative(),
   items: z.array(trackerItemSchema),
+  pins: z.array(savedPin).default([]),
 });
 
 export type TrackerAction = z.infer<typeof trackerActionSchema>;

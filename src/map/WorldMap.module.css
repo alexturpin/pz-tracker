@@ -1,0 +1,367 @@
+.map {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 410px;
+  gap: 14px;
+}
+.map[data-expanded="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--ground);
+  padding: 12px;
+  height: 100dvh;
+  min-height: 0;
+}
+.toolbar,
+.modes,
+.detail,
+.zoom,
+.floor,
+.coords,
+.error {
+  display: flex;
+  align-items: center;
+}
+.toolbar {
+  gap: 10px;
+}
+.search {
+  width: min(460px, 52%);
+  margin-right: auto;
+}
+.search input {
+  background: var(--surface);
+}
+.dropdown {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  container-type: inline-size;
+}
+.options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: min(43dvh, 345px);
+}
+.dropdown .option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.option small {
+  color: var(--muted);
+  text-align: right;
+  font-size: 11px;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.option[data-all] {
+  background: #ffffff0a;
+  font-weight: 700;
+}
+.option[data-all] small {
+  color: var(--accent);
+  font-size: 13px;
+  text-transform: none;
+}
+.dropdown .option:is(:hover, [data-combobox-selected]) {
+  background: #3c3627;
+}
+@container (max-width: 22rem) {
+  .dropdown .option:not([data-all]) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.modes {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 3px;
+}
+.modes a {
+  white-space: nowrap;
+  padding: 5px 13px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+.modes a:hover {
+  color: var(--ink);
+}
+.modes a[aria-current="page"] {
+  color: #171811;
+  background: var(--accent);
+}
+.viewport {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  border-radius: 8px;
+  background: #1c211b;
+  border: 1px solid var(--line);
+}
+.viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.viewport canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.viewport canvas:active {
+  cursor: grabbing;
+}
+.loading,
+.cross,
+.marker,
+.town,
+.player,
+.error {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.cross,
+.town,
+.marker,
+.player,
+.error {
+  left: 50%;
+  top: 50%;
+}
+.viewport .loading {
+  left: 50%;
+  top: 28px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px #000);
+}
+.cross {
+  pointer-events: none;
+  color: white;
+  filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #000);
+}
+.marker,
+.town {
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  border: none;
+}
+.town {
+  width: 20px;
+  height: 20px;
+  color: #fff9df;
+}
+.town::before {
+  content: "";
+  display: block;
+  position: absolute;
+  z-index: 1;
+  inset: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  border: 1.5px solid #272015;
+  box-shadow:
+    0 0 0 1px #fff8dcaa,
+    0 1px 4px #111b;
+}
+.town i {
+  position: absolute;
+  height: 1px;
+  left: 50%;
+  top: 50%;
+  background: #fff6d6a8;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.town span {
+  position: absolute;
+  margin: 10px;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font: 700 1rem/1 var(--display);
+  -webkit-text-stroke: 3px #151810da;
+  paint-order: stroke fill;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow:
+    0 1px 3px black,
+    0 1px 7px black,
+    0 -1px 3px black;
+}
+.town:hover {
+  color: var(--accent);
+}
+.marker,
+.player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+  color: var(--accent);
+  filter: drop-shadow(0 2px 2px #0008);
+}
+.marker svg {
+  fill: #22251e;
+}
+.marker[data-compact="true"]:not(:hover, :focus-visible) span {
+  display: none;
+}
+.marker[data-compact="true"] svg {
+  fill: #6e3711;
+  color: #ffcc69;
+}
+.marker[data-result] svg {
+  fill: #ff7855;
+  stroke: #361e16;
+  stroke-width: 1.5;
+}
+.marker[data-result] span {
+  color: #ffb79d;
+  max-width: min(275px, 68cqw);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.marker[data-result][data-compact="true"] {
+  filter: none;
+}
+.marker:is(:hover, :focus-visible) {
+  z-index: 1;
+}
+.marker span,
+.player span,
+.detail,
+.coords,
+.error,
+.floor {
+  background: #191b18f5;
+  color: var(--ink);
+  border-radius: 5px;
+  padding: 5px 9px;
+}
+.marker span,
+.player span {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.marker:hover span {
+  color: var(--accent);
+}
+.player {
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% + 7px));
+  gap: 2px;
+}
+.player::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: #5bebcd;
+  border-radius: 100%;
+  border: 2px solid white;
+}
+.detail,
+.zoom,
+.floor,
+.coords,
+.viewport .add {
+  position: absolute;
+}
+.detail {
+  left: 12px;
+  top: 12px;
+  max-width: calc(100% - 82px);
+  flex-wrap: wrap;
+  padding: 10px;
+  gap: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.detail span {
+  color: var(--muted);
+}
+.zoom,
+.floor {
+  right: 12px;
+  flex-direction: column;
+  gap: 4px;
+}
+.zoom {
+  top: 12px;
+}
+.floor {
+  top: 148px;
+  padding: 0;
+  font: 500 14px var(--mono);
+}
+.coords {
+  bottom: 12px;
+  left: 12px;
+  font: 500 13px var(--mono);
+  height: 36px;
+  padding-inline: 12px;
+}
+.viewport .add {
+  right: 12px;
+  bottom: 12px;
+}
+.error {
+  padding: 14px;
+  gap: 12px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+@container (max-width:35rem) {
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .search {
+    width: 100%;
+  }
+  .modes {
+    flex: 1;
+  }
+  .modes a {
+    flex: 1;
+    text-align: center;
+    padding-inline: 5px;
+  }
+  .map {
+    gap: 10px;
+  }
+  .viewport .add {
+    padding-inline: 10px;
+  }
+  .coords {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+}
+@container (max-width:19rem) {
+  .modes a {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+}

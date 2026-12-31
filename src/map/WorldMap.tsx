@@ -1,0 +1,470 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActionIcon, Button, Loader, Text } from "@mantine/core";
+import { modals } from "@mantine/modals";
+import { getRouteApi } from "@tanstack/react-router";
+import {
+  IconMaximize,
+  IconMinimize,
+  IconPlus,
+  IconMinus,
+  IconMapPin,
+  IconMapPinPlus,
+  IconMapPinFilled,
+  IconCrosshair,
+  IconChevronUp,
+  IconChevronDown,
+  IconWall,
+  IconWallOff,
+  IconZoomScan,
+} from "@tabler/icons-react";
+import { MAX_PINS, type Pin, type TrackerAction } from "../tracker/model";
+import {
+  camera,
+  frameCamera,
+  neighborhoodZoom,
+  project,
+  unproject,
+  zoomBy,
+  overview,
+  type Camera,
+  type Point,
+} from "./geometry";
+import { townLabels } from "./labels";
+import { gestures } from "./gestures";
+import { markerLayer } from "./markers";
+import { createRenderer, type Town } from "./renderer";
+import type { Player } from "./positions";
+import { PinEditor } from "./PinEditor";
+import { MapSearch } from "./MapSearch";
+import {
+  atlas,
+  focusSelection,
+  townId,
+  type Directory,
+  type Destination,
+  type Selection,
+} from "./places";
+import styles from "./WorldMap.module.css";
+
+const route = getRouteApi("/t/$id");
+type Props = { pins: Pin[]; players: Player[]; send: (action: TrackerAction) => Promise<void> };
+function mapSearch(c: Camera) {
+  return {
+    map: c.map,
+    place: c.place,
+    world: c.world,
+    walls: c.walls,
+    x: c.world ? undefined : +c.x.toFixed(5),
+    y: c.world ? undefined : +c.y.toFixed(5),
+    zoom: c.world ? undefined : +c.zoom.toFixed(6),
+    floor: c.floor || undefined,
+  };
+}
+const ResultMarker = memo(function ResultMarker({
+  point: p,
+  layer,
+  compact,
+  select,
+}: {
+  point: Destination;
+  layer: ReturnType<typeof markerLayer>;
+  compact: boolean;
+  select: (id: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.marker}
+      data-result="true"
+      data-compact={compact}
+      ref={layer.at(p)}
+      aria-label={p.label + " · " + p.town + " · " + Math.floor(p.x) + ", " + Math.floor(p.y)}
+      onClick={() => select(p.id)}
+    >
+      {p.kind !== "Street" && <span>{p.label}</span>}
+      <IconMapPinFilled size={compact ? 17 : 28} />
+    </button>
+  );
+});
+export default function WorldMap({ pins, players, send }: Props) {
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const [view, setView] = useState(() => camera(search));
+  const [layer] = useState(() => markerLayer(view));
+  const current = useRef(view);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const renderer = useRef<ReturnType<typeof createRenderer> | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [towns, setTowns] = useState<Town[]>([]);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [low, setLow] = useState(0);
+  const [high, setHigh] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [data, setData] = useState<Directory>();
+  const index = useMemo(() => atlas(data, towns), [data, towns]);
+  const selection = view.place ? index.get(view.place) : undefined;
+  const [selected, setSelected] = useState<number>();
+  const iso = view.map === "iso";
+  const buildings = iso && view.zoom >= neighborhoodZoom;
+  const pin = pins.find((p) => p.id === selected);
+
+  const display = useCallback((next: Camera) => {
+    const el = canvas.current;
+    const framed = el ? frameCamera(next, el.clientWidth, el.clientHeight) : next;
+    current.current = framed;
+    renderer.current?.render(framed);
+    return framed;
+  }, []);
+  const move = useCallback(
+    (next: Camera, replace = true) => {
+      const framed = display(next);
+      window.clearTimeout(timer.current);
+      const commit = () =>
+        void navigate({ search: mapSearch(framed), replace, state: (s) => s, resetScroll: false });
+      if (replace) timer.current = window.setTimeout(commit, 200);
+      else commit();
+    },
+    [navigate, display],
+  );
+  useEffect(() => {
+    display(camera(search));
+    return () => window.clearTimeout(timer.current);
+  }, [search, display]);
+  useEffect(() => {
+    const el = canvas.current!;
+    const resize = new ResizeObserver(() => {
+      setSize({ width: el.clientWidth, height: el.clientHeight });
+      display(current.current);
+    });
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, [display]);
+  useEffect(() => {
+    const el = canvas.current!;
+    const r = createRenderer(
+      el,
+      (frame) => {
+        layer.paint(frame);
+        setView(frame);
+      },
+      setTowns,
+      setData,
+      (pending, min, max) => {
+        setBusy(pending);
+        setLow(min);
+        setHigh(max);
+      },
+      () => setError(true),
+    );
+    renderer.current = r;
+    r.render(current.current);
+    return () => r.dispose();
+  }, [retry, layer]);
+  useEffect(() => renderer.current?.highlight(selection), [selection, retry]);
+  useEffect(() => gestures(canvas.current!, () => current.current, move), [move]);
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !adding) setExpanded(false);
+    };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [expanded, adding]);
+
+  function jump(p: Point & { z?: number }, pinId?: number) {
+    setSelected(pinId);
+    const floor = iso ? Math.floor(p.z ?? 0) : 0;
+    move(
+      camera({
+        ...view,
+        world: undefined,
+        place: undefined,
+        x: p.x - 3 * floor,
+        y: p.y - 3 * floor,
+        floor,
+        zoom: iso ? 48 : 4,
+      }),
+      false,
+    );
+  }
+  const choose = useCallback(
+    (result?: Selection) => {
+      const camera = current.current;
+      setSelected(undefined);
+      move(
+        result
+          ? focusSelection(camera, result, size.width, size.height)
+          : { ...camera, place: undefined },
+        false,
+      );
+    },
+    [move, size],
+  );
+  const selectMarker = useCallback(
+    (id: string) => {
+      choose(index.get(id));
+    },
+    [index, choose],
+  );
+  const z = buildings ? view.floor : 0;
+  const center = unproject(view, 0, 0, z);
+  const x = Math.floor(center.x),
+    y = Math.floor(center.y);
+  const compact = view.zoom < (iso ? 2 : 0.85);
+  const markers =
+    selection?.items.filter((p) => {
+      const offset = project(view, p.x, p.y);
+      return (
+        Math.abs(offset.x) <= size.width / 2 + 20 && Math.abs(offset.y) <= size.height / 2 + 42
+      );
+    }) ?? [];
+  const labels = townLabels(towns, view, size.width, size.height, [
+    ...pins,
+    ...players,
+    ...markers,
+  ]);
+  function remove(p: Pin) {
+    modals.openConfirmModal({
+      title: "Remove pin?",
+      children: <Text size="sm">Remove “{p.label}” for everyone?</Text>,
+      labels: { confirm: "Remove", cancel: "Cancel" },
+      confirmProps: { color: "red" },
+      onConfirm: () => void send({ type: "unpin", id: p.id }).catch(() => undefined),
+    });
+  }
+  return (
+    <section className={styles.map} data-expanded={expanded} aria-label="Knox Country map">
+      <div className={styles.toolbar}>
+        <MapSearch
+          index={index}
+          center={view}
+          pins={pins}
+          players={players}
+          selected={selection}
+          choose={choose}
+          jump={jump}
+        />
+        <div className={styles.modes}>
+          {(["top", "iso"] as const).map((mode) => (
+            <route.Link
+              key={mode}
+              aria-current={mode === view.map ? "page" : undefined}
+              search={mapSearch(
+                camera({
+                  ...view,
+                  map: mode,
+                  zoom:
+                    mode === view.map
+                      ? view.zoom
+                      : view.zoom < neighborhoodZoom
+                        ? view.zoom * (iso ? 0.5 : 2)
+                        : undefined,
+                }),
+              )}
+              state={(s) => s}
+              resetScroll={false}
+            >
+              {mode === "top" ? "Top down" : "Isometric"}
+            </route.Link>
+          ))}
+        </div>
+        {buildings && (
+          <ActionIcon
+            variant={view.walls ? "filled" : "default"}
+            size={36}
+            title="Transparent walls"
+            aria-label="Transparent walls"
+            aria-pressed={!!view.walls}
+            onClick={() => move({ ...view, walls: view.walls ? undefined : "faded" }, false)}
+          >
+            {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
+          </ActionIcon>
+        )}
+        <ActionIcon
+          variant="default"
+          size={36}
+          aria-label={expanded ? "Exit full screen" : "Full screen"}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <IconMinimize size={19} /> : <IconMaximize size={19} />}
+        </ActionIcon>
+      </div>
+      <div className={styles.viewport}>
+        <canvas
+          ref={canvas}
+          tabIndex={0}
+          aria-label="Map. Use arrow keys to pan and plus or minus to zoom."
+          onPointerDown={() => setSelected(undefined)}
+        />
+        {busy && !error && <Loader size="sm" aria-label="Loading map" className={styles.loading} />}
+        {labels.map(({ town: t, offset, font, leader }) => (
+          <button
+            type="button"
+            key={t.name}
+            aria-label={t.name}
+            title={t.name}
+            className={styles.town}
+            ref={layer.at(t)}
+            onClick={() => selectMarker(townId(t.name))}
+          >
+            {leader && <i aria-hidden="true" style={leader} />}
+            {offset && (
+              <span style={{ left: offset[0], top: offset[1], fontSize: font }}>{t.name}</span>
+            )}
+          </button>
+        ))}
+        {markers.map((p) => (
+          <ResultMarker
+            key={p.id}
+            point={p}
+            layer={layer}
+            compact={markers.length > 1 && compact}
+            select={selectMarker}
+          />
+        ))}
+        {pins.map((p) => (
+          <button
+            type="button"
+            key={p.id}
+            className={styles.marker}
+            data-compact={compact}
+            aria-label={p.label}
+            ref={layer.at({ x: p.x + 0.5, y: p.y + 0.5 }, p.z)}
+            onClick={() => setSelected(selected === p.id ? undefined : p.id)}
+          >
+            <span>{p.label}</span>
+            <IconMapPin size={compact ? 16 : 26} stroke={2} />
+          </button>
+        ))}
+        {players.map((p) => (
+          <div key={p.name} className={styles.player} ref={layer.at(p, Math.floor(p.z))}>
+            <span>{p.name}</span>
+          </div>
+        ))}
+        {!view.world && <IconCrosshair className={styles.cross} size={22} aria-hidden="true" />}
+        {pin && (
+          <div className={styles.detail}>
+            <strong>{pin.label}</strong>
+            <span>
+              {pin.x}, {pin.y} · Floor {pin.z}
+            </span>
+            <Button size="compact-sm" variant="subtle" color="red" onClick={() => remove(pin)}>
+              Remove pin
+            </Button>
+            <Button size="compact-sm" variant="default" onClick={() => setSelected(undefined)}>
+              Close
+            </Button>
+          </div>
+        )}
+        <div className={styles.zoom}>
+          <ActionIcon
+            size={38}
+            variant="default"
+            aria-label="Zoom in"
+            disabled={view.zoom >= (iso ? 160 : 12)}
+            onClick={() => move(zoomBy(current.current, 1.5))}
+          >
+            <IconPlus size={20} />
+          </ActionIcon>
+          <ActionIcon
+            size={38}
+            variant="default"
+            aria-label="Zoom out"
+            disabled={
+              !!view.world ||
+              view.zoom <= overview(view.map, size.width, size.height).zoom + 0.0000005
+            }
+            onClick={() => move(zoomBy(current.current, 1 / 1.5))}
+          >
+            <IconMinus size={20} />
+          </ActionIcon>
+          <ActionIcon
+            size={38}
+            variant="default"
+            aria-label="Show whole map"
+            title="Show whole map"
+            disabled={!!view.world}
+            onClick={() => move({ ...view, world: true }, false)}
+          >
+            <IconZoomScan size={20} />
+          </ActionIcon>
+        </div>
+        {buildings && (
+          <div className={styles.floor}>
+            <ActionIcon
+              size={38}
+              variant="default"
+              aria-label="Floor up"
+              disabled={view.floor >= high}
+              onClick={() => move({ ...view, floor: view.floor + 1 })}
+            >
+              <IconChevronUp size={20} />
+            </ActionIcon>
+            <span title="Floor">{view.floor}</span>
+            <ActionIcon
+              size={38}
+              variant="default"
+              aria-label="Floor down"
+              disabled={view.floor <= low}
+              onClick={() => move({ ...view, floor: view.floor - 1 })}
+            >
+              <IconChevronDown size={20} />
+            </ActionIcon>
+          </div>
+        )}
+        <output className={styles.coords}>
+          {Math.floor(view.x)}, {Math.floor(view.y)}
+        </output>
+        {!view.world && (
+          <Button
+            className={styles.add}
+            leftSection={<IconMapPinPlus size={18} />}
+            size="sm"
+            disabled={pins.length >= MAX_PINS || x < 0 || y < 0 || x >= 19968 || y >= 16128}
+            onClick={() => {
+              window.clearTimeout(timer.current);
+              void navigate({
+                search: mapSearch(view),
+                replace: true,
+                state: (s) => s,
+                resetScroll: false,
+              });
+              setAdding(true);
+            }}
+          >
+            {pins.length >= MAX_PINS ? "Pin limit" : "Add pin"}
+          </Button>
+        )}
+        {error && (
+          <div className={styles.error}>
+            Couldn’t load map data.{" "}
+            <Button
+              size="compact-sm"
+              onClick={() => {
+                setError(false);
+                setRetry((n) => n + 1);
+              }}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+      </div>
+      {adding && (
+        <PinEditor
+          close={() => setAdding(false)}
+          save={(label) => send({ type: "pin", label, x, y, z })}
+        />
+      )}
+    </section>
+  );
+}

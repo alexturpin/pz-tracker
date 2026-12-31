@@ -12,6 +12,7 @@ const exposed = git(
   "--exclude-standard",
   "--",
   "public/catalog",
+  "public/map",
   "src/catalog/generated",
   ".cloudflare",
   ".env",
@@ -33,6 +34,26 @@ z.object({
 }).parse(readConfig(`${worker}/worker.config.json`));
 
 const icons = new Set(readdirSync(`${worker}/assets/catalog`).map((file) => "/catalog/" + file));
+const mapDir = `${worker}/assets/map`;
+const world = z
+  .object({
+    cells: z.array(z.string()).nonempty(),
+    tiles: z.array(z.string()).nonempty(),
+    sheets: z.int().positive(),
+  })
+  .parse(readConfig(mapDir + "/world.json"));
+const mapFiles = new Set(readdirSync(mapDir));
+const expectedMap = [
+  "world.json",
+  "sprites.bin",
+  "places.bin",
+  "mini.webp",
+  ...world.tiles,
+  ...world.cells.map((key) => key + ".bin"),
+  ...Array.from({ length: world.sheets }, (_, i) => "a" + i + ".webp"),
+];
+if (expectedMap.length !== mapFiles.size || expectedMap.some((file) => !mapFiles.has(file)))
+  throw Error("Built map differs from the generated manifest.");
 const expected = new Set(items.map((item) => item.icon).filter(Boolean));
 if (
   !expected.size ||

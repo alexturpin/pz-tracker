@@ -7,12 +7,14 @@ import { itemIds } from "../catalog/ids";
 import { collectionIds } from "../tracker/collections";
 import {
   MAX_QUANTITY,
+  MAX_PINS,
   trackerActionSchema,
   trackerNameSchema,
   type TrackerAction,
   type TrackerSnapshot,
 } from "../tracker/model";
-import { items, tracker } from "./schema";
+import { items, tracker, pins } from "./schema";
+import { positionSchema, type Positions } from "../map/positions";
 
 // The Durable SQLite migrator indexes bundled SQL by journal index (m0000, m0001, ...).
 const files = import.meta.glob<string>("../../drizzle-tracker/*.sql", {
@@ -56,6 +58,16 @@ function setOwnership(tx: DrizzleSqliteDODatabase, ids: string[], owned: boolean
 }
 
 function applyAction(tx: DrizzleSqliteDODatabase, action: TrackerAction) {
+  if (action.type === "pin") {
+    if (tx.select({ id: pins.id }).from(pins).all().length >= MAX_PINS)
+      throw Error("Too many pins");
+    const { x, y, z, label } = action;
+    tx.insert(pins).values({ x, y, z, label }).run();
+    return true;
+  }
+  if (action.type === "unpin") {
+    return tx.delete(pins).where(eq(pins.id, action.id)).returning().all().length > 0;
+  }
   if (action.type === "ownership") {
     if (action.ids.some((id) => !collectionIds.has(id))) throw new Error("Unknown collection item");
     return setOwnership(tx, [...new Set(action.ids)], action.owned);
@@ -121,6 +133,7 @@ export class Tracker extends DurableObject<Env> {
       name: metadata.name,
       revision: metadata.revision,
       items: this.#db.select().from(items).all(),
+      pins: this.#db.select().from(pins).all(),
     };
   }
 
@@ -140,18 +153,26 @@ export class Tracker extends DurableObject<Env> {
       return true;
     });
     const snapshot = this.read();
-    if (changed) {
-      const payload = JSON.stringify(snapshot);
-      for (const socket of this.ctx.getWebSockets()) {
-        try {
-          socket.send(payload);
-        } catch {
-          // A disconnected viewer must not interrupt delivery to other viewers.
-          socket.close(1011, "Delivery failed");
-        }
+    if (changed) this.broadcast(JSON.stringify(snapshot));
+    return snapshot;
+  }
+
+  positions(input: Positions) {
+    if (!this.#db.select({ id: tracker.singleton }).from(tracker).get()) return false;
+    const { players } = positionSchema.parse(input);
+    this.broadcast(JSON.stringify({ type: "positions", players }), "map");
+    return true;
+  }
+
+  private broadcast(payload: string, tag?: string) {
+    for (const socket of this.ctx.getWebSockets(tag)) {
+      try {
+        socket.send(payload);
+      } catch {
+        // A disconnected viewer must not interrupt delivery to other viewers.
+        socket.close(1011, "Delivery failed");
       }
     }
-    return snapshot;
   }
 
   fetch(request: Request) {
@@ -161,7 +182,7 @@ export class Tracker extends DurableObject<Env> {
     const snapshot = this.read();
     if (!snapshot) return new Response("Tracker not found", { status: 404 });
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, new URL(request.url).searchParams.has("map") ? ["map"] : []);
     server.send(JSON.stringify(snapshot));
     return new Response(null, { status: 101, webSocket: client });
   }

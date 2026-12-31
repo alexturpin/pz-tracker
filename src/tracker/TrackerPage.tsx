@@ -1,5 +1,15 @@
-import { useState } from "react";
-import { ActionIcon, Button, Checkbox, Group, Progress, Text, Title } from "@mantine/core";
+import { lazy, Suspense, useState } from "react";
+import type { Player } from "../map/positions";
+import {
+  ActionIcon,
+  Button,
+  Checkbox,
+  Group,
+  Progress,
+  Skeleton,
+  Text,
+  Title,
+} from "@mantine/core";
 import { getRouteApi, useHydrated, useLocation } from "@tanstack/react-router";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -22,8 +32,10 @@ import { MAX_QUANTITY, type TrackerAction, type TrackerItem, type TrackerSnapsho
 import styles from "./TrackerPage.module.css";
 
 const route = getRouteApi("/t/$id");
+const WorldMap = lazy(() => import("../map/WorldMap"));
 
 type TrackerProps = {
+  players: Player[];
   tracker: TrackerSnapshot;
   send: (action: TrackerAction) => Promise<void>;
 };
@@ -165,11 +177,14 @@ function EmptyList({ complete }: { complete: boolean }) {
   );
 }
 
-export function TrackerPage({ tracker, send }: TrackerProps) {
+export function TrackerPage({ tracker, send, players }: TrackerProps) {
   const [editing, setEditing] = useState<TrackerItem>();
-  const { collection, view } = route.useSearch();
+  const search = route.useSearch();
+  const { collection, view, map } = search;
   const hydrated = useHydrated();
   const saved = useLocation({ select: (location) => location.state.trackerReturn });
+  const savedMap = useLocation({ select: (location) => location.state.mapReturn });
+  const mapReturn = map ? search : hydrated ? savedMap : undefined;
   const previous = hydrated ? saved : undefined;
   const selected = collection ?? previous?.collection ?? "books";
   const collectionView = view ?? previous?.view;
@@ -205,7 +220,7 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
   };
 
   return (
-    <div className={styles.page}>
+    <main className={`tracker ${styles.page}`} data-map={map}>
       <div className={styles.heading}>
         <Title order={1} className={styles.title}>
           {tracker.name}
@@ -221,15 +236,26 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
         <nav aria-label="Tracker">
           <route.Link
             className={styles.tab}
-            {...trackerDestination(undefined, collectionView, selected)}
+            {...trackerDestination(undefined, collectionView, selected, mapReturn)}
           >
             Wanted <span className={styles.count}>{total - found.length}</span>
           </route.Link>
-          <route.Link className={styles.tab} {...trackerDestination(selected, collectionView)}>
+          <route.Link
+            className={styles.tab}
+            {...trackerDestination(selected, collectionView, undefined, mapReturn)}
+          >
             Collection
           </route.Link>
+          <route.Link
+            className={styles.tab}
+            search={mapReturn ?? { map: "top" }}
+            state={{ trackerReturn: { collection: selected, view: collectionView } }}
+            resetScroll={false}
+          >
+            Map
+          </route.Link>
         </nav>
-        {!collection && total > 0 && (
+        {!collection && !map && total > 0 && (
           <Group gap="sm" className={styles.summary}>
             <span className={styles.meta}>
               {found.length}/{total} found
@@ -243,8 +269,13 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
           </Group>
         )}
       </div>
-      {collection ? (
+      {map ? (
+        <Suspense fallback={<Skeleton flex={1} mih={410} />}>
+          <WorldMap pins={tracker.pins} send={send} players={players} />
+        </Suspense>
+      ) : collection ? (
         <Collection
+          mapReturn={mapReturn}
           list={tracker.items}
           selected={collection}
           view={collectionView}
@@ -316,6 +347,6 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
           onClose={() => setEditing(undefined)}
         />
       )}
-    </div>
+    </main>
   );
 }

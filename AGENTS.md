@@ -4,7 +4,7 @@ TanStack Start on Cloudflare Workers with Mantine, Query, TanStack Form, Zod and
 
 - Use `pnpm run` with dev, build, preview, test, lint, lint:fix, format, format:check, typecheck, cf:typegen and validate.
 - Use `pnpm run tracker:generate` and `pnpm run tracker:check` for per-tracker migrations in `drizzle-tracker/`.
-- Generate the vanilla catalogue locally with `pnpm run catalog:generate`. Keep `public/catalog/`, `src/catalog/generated/` and build output out of Git.
+- Generate the vanilla catalogue and map locally with `pnpm run catalog:generate` and `pnpm run map:generate`. Keep `public/catalog/`, `public/map/`, `src/catalog/generated/` and build output out of Git.
 - Releases are manual from a local game installation. Use `pnpm run deploy:check` for a local build check. Require explicit authority for production provisioning, secrets, deploy and tail. Do not enable automatic publishing on push.
 - Installed CLIs via `pnpm exec` include tanstack, cf, drizzle-kit, oxlint, oxfmt, tsc and vitest.
 - Keep local values in ignored .env and safe placeholders in .env.example. Avoid source .dev.vars files in future integrations.

@@ -50,14 +50,13 @@ function TrackerRoute() {
   return (
     <>
       <Header />
-      <main className="tracker">
-        <ConnectedTracker key={id} id={id} />
-      </main>
+      <ConnectedTracker key={id} id={id} />
     </>
   );
 }
 function ConnectedTracker({ id }: { id: string }) {
-  const { tracker, send } = useTracker(id);
+  const map = Route.useSearch({ select: (s) => !!s.map });
+  const { tracker, send, players } = useTracker(id, map);
   if (!tracker) throw notFound();
-  return <TrackerPage tracker={tracker} send={send} />;
+  return <TrackerPage tracker={tracker} send={send} players={players} />;
 }
