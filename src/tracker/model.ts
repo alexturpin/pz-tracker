@@ -14,6 +14,11 @@ export const trackerActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("add"), id }),
   z.strictObject({ type: z.literal("adjust"), id, delta: z.literal([1, -1]) }),
   z.strictObject({ type: z.literal("found"), id, found: z.boolean() }),
+  z.strictObject({
+    type: z.literal("ownership"),
+    ids: z.array(id).min(1).max(256),
+    owned: z.boolean(),
+  }),
   z.strictObject({ type: z.literal("note"), id, note: noteSchema }),
   z.strictObject({ type: z.literal("remove"), id }),
   z.strictObject({ type: z.literal("clearFound") }),

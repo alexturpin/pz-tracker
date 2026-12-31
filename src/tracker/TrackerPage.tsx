@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActionIcon, Button, Checkbox, Group, Progress, Text, Title } from "@mantine/core";
+import { ActionIcon, Button, Checkbox, Group, Progress, Tabs, Text, Title } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
@@ -11,8 +11,10 @@ import {
   IconPlus,
   IconTrash,
 } from "@tabler/icons-react";
-import { itemsById, variant } from "../catalog";
+import { itemDetail, itemsById } from "../catalog";
 import { bookColumns, bookSeries } from "./bookColumns";
+import { Collection } from "./Collection";
+import type { CollectionKey } from "./collections";
 import { ItemIcon, ItemSearch } from "./ItemSearch";
 import { NoteEditor } from "./NoteEditor";
 import { MAX_QUANTITY, type TrackerAction, type TrackerItem, type TrackerSnapshot } from "./model";
@@ -52,7 +54,7 @@ function ItemRow({ item, update, edit }: RowProps) {
   const info = itemsById.get(id);
   const label = info?.label ?? id;
   const name = info?.category === "Skill Book" ? bookSeries(label) : label;
-  const detail = info ? variant(info) : "";
+  const detail = info ? itemDetail(info) : "";
   const noteLabel = note ? "Edit note" : "Add note";
   return (
     <li className={styles.row} data-found={found}>
@@ -66,7 +68,7 @@ function ItemRow({ item, update, edit }: RowProps) {
       />
       <ItemIcon item={info} />
       <div className={styles.details}>
-        <span className={styles.name} title={label}>
+        <span className={styles.name} title={label} data-recording={id.includes(":") || undefined}>
           <span>{name}</span>
           {label.slice(name.length)}
         </span>
@@ -162,6 +164,7 @@ function EmptyList({ complete }: { complete: boolean }) {
 
 export function TrackerPage({ tracker, send }: TrackerProps) {
   const [editing, setEditing] = useState<TrackerItem>();
+  const [selected, setSelected] = useState<CollectionKey>("books");
   const groups = new Map<string, TrackerItem[]>();
   const found: TrackerItem[] = [];
   for (const item of tracker.items) {
@@ -206,14 +209,18 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
           Copy link
         </Button>
       </div>
-      <ItemSearch list={tracker.items} onAdd={(id) => send({ type: "add", id })} />
-      <section>
-        <Group className={styles.bar} justify="space-between">
-          <Title order={2} className={styles.section}>
-            Wanted <span>{total - found.length}</span>
-          </Title>
+      <Tabs defaultValue="wanted" keepMounted={false} color="var(--accent)">
+        <div className={styles.navigation}>
+          <Tabs.List aria-label="Tracker">
+            <Tabs.Tab className={styles.tab} value="wanted">
+              Wanted <span className={styles.count}>{total - found.length}</span>
+            </Tabs.Tab>
+            <Tabs.Tab className={styles.tab} value="collection" data-collection>
+              Collection
+            </Tabs.Tab>
+          </Tabs.List>
           {total > 0 && (
-            <Group gap="sm">
+            <Group gap="sm" className={styles.summary}>
               <span className={styles.meta}>
                 {found.length}/{total} found
               </span>
@@ -225,59 +232,72 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
               />
             </Group>
           )}
-        </Group>
-        {groups.size === 0 ? (
-          <EmptyList complete={total > 0} />
-        ) : (
-          <div className={styles.groups}>
-            {Array.from(groups.keys())
-              .sort()
-              .map((category) => (
-                <section className={styles.panel} key={category}>
-                  <h3 className={styles.category}>{category}</h3>
-                  {renderList(groups.get(category)!, groups.size === 1)}
-                </section>
-              ))}
-          </div>
-        )}
-      </section>
-      <section>
-        <Group className={styles.bar} justify="space-between">
-          <Title order={2} className={styles.section}>
-            Found <span>{found.length}</span>
-          </Title>
-          {found.length > 0 && (
-            <Button
-              variant="subtle"
-              color="gray"
-              size="compact-sm"
-              leftSection={<IconTrash size={15} aria-hidden="true" />}
-              onClick={() =>
-                modals.openConfirmModal({
-                  title: "Clear found items?",
-                  children: (
-                    <Text size="sm">
-                      All items marked as found and their notes will be removed for everyone.
-                    </Text>
-                  ),
-                  labels: { confirm: "Clear found", cancel: "Cancel" },
-                  confirmProps: { color: "red" },
-                  onConfirm: () => update({ type: "clearFound" }),
-                })
-              }
-            >
-              Clear found
-            </Button>
-          )}
-        </Group>
-        {found.length ? (
-          <div className={styles.panel}>{renderList(found, true)}</div>
-        ) : (
-          <Text size="sm" c="var(--muted)">
-            Checked items will appear here.
-          </Text>
-        )}
-      </section>
+        </div>
+        <Tabs.Panel value="wanted">
+          <ItemSearch list={tracker.items} onAdd={(id) => send({ type: "add", id })} />
+          <section aria-label="Wanted items" className={styles.wanted}>
+            {groups.size === 0 ? (
+              <EmptyList complete={total > 0} />
+            ) : (
+              <div className={styles.groups}>
+                {Array.from(groups.keys())
+                  .sort()
+                  .map((category) => (
+                    <section className={styles.panel} key={category}>
+                      <h2 className={styles.category}>{category}</h2>
+                      {renderList(groups.get(category)!, groups.size === 1)}
+                    </section>
+                  ))}
+              </div>
+            )}
+          </section>
+          <section>
+            <Group className={styles.bar} justify="space-between">
+              <Title order={2} className={styles.section}>
+                Found <span>{found.length}</span>
+              </Title>
+              {found.length > 0 && (
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  size="compact-sm"
+                  leftSection={<IconTrash size={15} aria-hidden="true" />}
+                  onClick={() =>
+                    modals.openConfirmModal({
+                      title: "Clear found items?",
+                      children: (
+                        <Text size="sm">
+                          All items marked as found and their notes will be removed for everyone.
+                        </Text>
+                      ),
+                      labels: { confirm: "Clear found", cancel: "Cancel" },
+                      confirmProps: { color: "red" },
+                      onConfirm: () => update({ type: "clearFound" }),
+                    })
+                  }
+                >
+                  Clear found
+                </Button>
+              )}
+            </Group>
+            {found.length ? (
+              <div className={styles.panel}>{renderList(found, true)}</div>
+            ) : (
+              <Text size="sm" c="var(--muted)">
+                Checked items will appear here.
+              </Text>
+            )}
+          </section>
+        </Tabs.Panel>
+        <Tabs.Panel value="collection">
+          <Collection
+            list={tracker.items}
+            selected={selected}
+            select={setSelected}
+            update={update}
+          />
+        </Tabs.Panel>
+      </Tabs>
       {editing && (
         <NoteEditor
           item={editing}

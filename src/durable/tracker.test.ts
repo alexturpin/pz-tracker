@@ -3,6 +3,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { itemIds } from "../catalog/ids";
+import { collections } from "../tracker/collections";
 import { MAX_QUANTITY } from "../tracker/model";
 import journal from "../../drizzle-tracker/meta/_journal.json";
 
@@ -33,6 +34,71 @@ test("uncreated trackers stay absent and catalog validation precedes writes", as
     );
   });
   expect(await stub.read()).toEqual({ name: "Team", revision: 0, items: [] });
+});
+
+test("recordings on the same VHS type can be tracked independently", async () => {
+  const stub = newTracker();
+  await stub.create("Tapes");
+  const [first, second] = [...itemIds].filter((key) => key.startsWith("Base.VHS_Retail:"));
+  await stub.mutate({ type: "add", id: first });
+  await stub.mutate({ type: "add", id: second });
+  const updated = await stub.mutate({ type: "found", id: first, found: true });
+  expect(updated?.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: first, found: true }),
+      expect.objectContaining({ id: second, found: false }),
+    ]),
+  );
+});
+
+test("collection edits preserve notes and quantities and treat absent items as owned", async () => {
+  const stub = newTracker();
+  await stub.create("Library");
+  const ids = Object.values(collections).map(({ items }) => items[0].id);
+  const book = ids[0];
+  const own = (owned: boolean) => stub.mutate({ type: "ownership", ids, owned });
+  expect(await own(true)).toMatchObject({ revision: 0, items: [] });
+  await stub.mutate({ type: "add", id: book });
+  await stub.mutate({ type: "adjust", id: book, delta: 1 });
+  await stub.mutate({ type: "note", id: book, note: "Both bases" });
+  const wanted = await own(false);
+  expect(wanted?.items).toHaveLength(3);
+  expect(wanted?.items).toContainEqual({ id: book, quantity: 2, note: "Both bases", found: false });
+  expect(await own(false)).toEqual(wanted);
+  const found = await own(true);
+  expect(found?.items).toEqual(wanted?.items.map((item) => ({ ...item, found: true })));
+  expect(await own(false)).toEqual({ ...wanted, revision: 6 });
+  await own(true);
+  await stub.mutate({ type: "clearFound" });
+  expect(await own(true)).toMatchObject({ revision: 8, items: [] });
+});
+
+test("a whole collection is one validated revision and one live update", async () => {
+  const stub = newTracker();
+  await stub.create("Book club");
+  const ids = collections.books.items.map((item) => item.id);
+  await runInDurableObject(stub, (instance) => {
+    expect(() =>
+      instance.mutate({ type: "ownership", ids: [...ids, "Base.Axe"], owned: false }),
+    ).toThrow("Unknown collection item");
+  });
+  const response = await stub.fetch(url, upgrade);
+  const socket = response.webSocket!;
+  const initial = nextMessage(socket);
+  socket.accept();
+  try {
+    expect(await initial).toMatchObject({ revision: 0, items: [] });
+    const pending = nextMessage(socket);
+    const changed = await stub.mutate({ type: "ownership", ids, owned: false });
+    expect(changed?.revision).toBe(1);
+    expect(changed?.items).toHaveLength(ids.length);
+    expect(await pending).toEqual(changed);
+    const checked = await stub.mutate({ type: "ownership", ids, owned: true });
+    expect(checked?.revision).toBe(2);
+    expect(checked?.items.every((item) => item.found)).toBe(true);
+  } finally {
+    socket.close();
+  }
 });
 
 test("duplicate and concurrent adds increment quantities without losing notes", async () => {

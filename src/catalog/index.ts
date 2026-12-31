@@ -1,6 +1,12 @@
 import catalog from "./generated/items.json";
 
-export type CatalogItem = { id: string; label: string; category: string; icon: string };
+export type CatalogItem = {
+  id: string;
+  label: string;
+  category: string;
+  icon: string;
+  skills?: string[];
+};
 
 export const items: CatalogItem[] = catalog;
 export const itemsById = new Map(items.map((item) => [item.id, item]));
@@ -15,7 +21,8 @@ for (const { label } of items) {
 
 // Keep the game's label intact and distinguish variants such as Paperback_Art
 // and Paperback_Business without showing internal module names.
-export function variant(item: CatalogItem) {
+export function itemDetail(item: CatalogItem) {
+  if (item.skills) return item.skills.join(", ");
   if (!duplicateLabels.has(item.label)) return "";
   const name = item.id
     .split(".")

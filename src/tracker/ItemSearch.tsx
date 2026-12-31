@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Combobox, Loader, TextInput, useCombobox } from "@mantine/core";
 import { IconPackage, IconPlus, IconSearch } from "@tabler/icons-react";
-import { variant, items, itemsById, type CatalogItem } from "../catalog";
+import { itemDetail, items, itemsById, type CatalogItem } from "../catalog";
 import { MAX_QUANTITY, type TrackerItem } from "./model";
 import styles from "./TrackerPage.module.css";
 
@@ -23,16 +23,27 @@ function search(query: string) {
   const matches = [];
   for (const item of items) {
     const label = item.label.toLowerCase();
+    // Search the base item name without matching fragments of recording IDs.
     const id = item.id.toLowerCase();
-    const haystack = `${label} ${item.category.toLowerCase()} ${id}`;
+    const skills = item.skills?.join(" ").toLowerCase() ?? "";
+    const haystack = `${label} ${item.category.toLowerCase()} ${id.split(":", 1)[0]} ${skills}`;
     if (!words.every((word) => haystack.includes(word))) continue;
     const rank =
-      label === term || id === term ? 0 : label.startsWith(term) ? 1 : label.includes(term) ? 2 : 3;
+      label === term || id === term
+        ? 0
+        : label.startsWith(term)
+          ? 1
+          : label.includes(term) || skills.includes(term)
+            ? 2
+            : 3;
     matches.push({ item, rank });
   }
+  const limit = /\bvhs\b/.test(term)
+    ? matches.length
+    : Math.max(50, matches.filter(({ rank }) => rank === 0).length);
   return matches
     .sort((a, b) => a.rank - b.rank)
-    .slice(0, Math.max(50, matches.filter(({ rank }) => rank === 0).length))
+    .slice(0, limit)
     .map(({ item }) => item);
 }
 
@@ -132,7 +143,7 @@ export function ItemSearch({ list, onAdd }: SearchProps) {
             <Combobox.Empty>No matches. Try another name or category.</Combobox.Empty>
           )}
           {matches.map((item) => {
-            const detail = variant(item);
+            const detail = itemDetail(item);
             const entry = entries.get(item.id);
             const full = atLimit(item.id);
             return (

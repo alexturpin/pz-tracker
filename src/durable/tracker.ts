@@ -1,9 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import journal from "../../drizzle-tracker/meta/_journal.json";
 import { itemIds } from "../catalog/ids";
+import { collectionIds } from "../tracker/collections";
 import {
   MAX_QUANTITY,
   trackerActionSchema,
@@ -26,7 +27,39 @@ const migrations = Object.fromEntries(
   ]),
 );
 
+function setOwnership(tx: DrizzleSqliteDODatabase, ids: string[], owned: boolean) {
+  // Missing means wanted. Absent and found items both count as owned.
+  // Keep each statement below SQLite's bind limit, even for a full collection.
+  let changed = false;
+  for (let i = 0; i < ids.length; i += 20) {
+    const batch = ids.slice(i, i + 20);
+    const rows = owned
+      ? tx
+          .update(items)
+          .set({ found: true })
+          .where(and(inArray(items.id, batch), eq(items.found, false)))
+          .returning({ id: items.id })
+          .all()
+      : tx
+          .insert(items)
+          .values(batch.map((id) => ({ id })))
+          .onConflictDoUpdate({
+            target: items.id,
+            set: { found: false },
+            setWhere: eq(items.found, true),
+          })
+          .returning({ id: items.id })
+          .all();
+    if (rows.length) changed = true;
+  }
+  return changed;
+}
+
 function applyAction(tx: DrizzleSqliteDODatabase, action: TrackerAction) {
+  if (action.type === "ownership") {
+    if (action.ids.some((id) => !collectionIds.has(id))) throw new Error("Unknown collection item");
+    return setOwnership(tx, [...new Set(action.ids)], action.owned);
+  }
   if (action.type === "clearFound") {
     const removed = tx.delete(items).where(eq(items.found, true)).returning({ id: items.id }).all();
     return removed.length > 0;

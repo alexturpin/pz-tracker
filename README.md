@@ -2,6 +2,8 @@
 
 A live wanted-items list for Project Zomboid. Create a tracker and copy its link for your group. Anyone with the link can edit that list. Tracker names are fixed after creation.
 
+The Collection tab treats every skill book, recipe magazine and skill-training VHS outside Wanted as owned. New trackers start fully checked. Uncheck what you need to add it to Wanted, or check it to move it to Found. Clearing Found keeps those items checked. Tapes that teach two skills appear under both and count once. Use the menu beside a skill or topic to change its whole group.
+
 The home page remembers the five most recently opened trackers in this browser's local storage. Only their IDs and names are saved. Anyone using this browser profile can reopen them. Clearing site data clears the history and leaves the shared trackers intact.
 
 ## Local setup
@@ -26,6 +28,8 @@ The default path is `C:/Program Files (x86)/Steam/steamapps/common/ProjectZomboi
 Only the machine building the site needs the game. Regenerate the catalogue after game updates. Git ignores the generated manifests in `src/catalog/generated/`, the icons in `public/catalog/` and the build in `.cloudflare/`. Visitors to a deployed site can access the catalogue and icons.
 
 ## Catalogue
+
+Individual VHS tapes use the inventory names and recording IDs from the local game's recorded media files. Search for `VHS` to browse every tape, or type a show title and episode number. Training tapes list their skills beneath the title. Try `VHS mechanics` to find tapes by skill. Each recording uses the icon and category of its home or retail tape. The two generic tape entries remain available.
 
 The generator reads vanilla Build 42 item scripts, English item and category translations, and packed UI and world textures. It omits hidden, debug, obsolete, and placeholder entries. Multiple definitions with one identifier become one entry. Items sharing an English label remain distinct. When a translation is missing, the generator derives a readable label from the item ID and reports it. The industrial dishwasher's original sprite is missing in 42.23.0, so it uses the metal dishwasher tile.
 

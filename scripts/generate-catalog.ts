@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { itemLabel, parseItems, parsePack } from "./catalog.ts";
+import { itemLabel, parseItems, parsePack, parseSkillCodes, parseVhs } from "./catalog.ts";
 
 const media =
   process.argv[2] ??
@@ -65,6 +65,23 @@ const items = rows.map(({ id, category, icons, tint }) => {
     icon: icon ? "/catalog/" + icon + ".png" : "",
   };
 });
+const skillCodes = parseSkillCodes(
+  readFileSync(join(media, "lua/shared/RadioCom/ISRadioInteractions.lua"), "utf8"),
+  categories,
+);
+const tapes = parseVhs(
+  readFileSync(join(media, "lua/shared/RecordedMedia/recorded_media.lua"), "utf8"),
+  translations("Recorded_Media"),
+  skillCodes,
+);
+if (!tapes.length) throw new Error("No VHS recordings found");
+if (!tapes.some((tape) => tape.skills)) throw new Error("No VHS training skills found");
+const baseItems = new Map(items.map((item) => [item.id, item]));
+for (const { baseId, ...recording } of tapes) {
+  const base = baseItems.get(baseId);
+  if (!base) throw new Error("Missing VHS base item " + baseId);
+  items.push({ ...base, ...recording });
+}
 const collator = new Intl.Collator("en", { numeric: true });
 items.sort((a, b) => collator.compare(a.label, b.label) || collator.compare(a.id, b.id));
 

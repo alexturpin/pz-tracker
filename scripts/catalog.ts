@@ -2,6 +2,50 @@ export function itemLabel(category: string, label: string) {
   return category === "SkillBook" ? label.replace(/ (I{1,3}|IV|V):.*$/, " $1") : label;
 }
 
+// Only doSkill handlers award XP. Other codes change stats or teach recipes.
+export function parseSkillCodes(source: string, translations: Record<string, string>) {
+  const skills = new Map<string, string>();
+  const handlers = /^Interactions\.(\w+)\s*=.*?\bdoSkill\(.*?getText\("([^"]+)"\)/gm;
+  for (const [, code, key] of source.matchAll(handlers)) {
+    if (translations[key]) skills.set(code, translations[key]);
+  }
+  return skills;
+}
+
+// Keep recording IDs stable across renames. Read display names and skill
+// effects only, without copying dialogue into the client catalogue.
+export function parseVhs(
+  source: string,
+  labels: Record<string, string>,
+  skillCodes: ReadonlyMap<string, string>,
+) {
+  const tapes = [];
+  const records = /^RecMedia\["([^"]+)"\]\s*=\s*\{([\s\S]*?)^\}/gm;
+  for (const [, recordingId, body] of source.matchAll(records)) {
+    const kind = body.match(/^\s*category\s*=\s*"(Home|Retail)-VHS"/m)?.[1];
+    if (!kind) continue;
+    const key = body.match(/^\s*itemDisplayName\s*=\s*"([^"]+)"/m)?.[1];
+    const label = key && labels[key]?.trim();
+    if (!label) throw new Error("Missing VHS display name for " + recordingId);
+    const baseId = "Base.VHS_" + kind;
+    const skills = new Set<string>();
+    for (const [, codes] of body.matchAll(/\bcodes\s*=\s*"([^"]*)"/g)) {
+      for (const effect of codes.split(",")) {
+        const [code, amount] = effect.trim().split("+");
+        const skill = skillCodes.get(code);
+        if (skill && Number(amount) > 0) skills.add(skill);
+      }
+    }
+    tapes.push({
+      baseId,
+      id: baseId + ":" + recordingId,
+      label,
+      skills: skills.size ? [...skills].sort() : undefined,
+    });
+  }
+  return tapes;
+}
+
 function bookTint(fields: Map<string, string>) {
   const mask = fields.get("iconcolormask");
   if (!mask) return;

@@ -1,6 +1,56 @@
 import { Buffer } from "node:buffer";
 import { expect, it } from "vitest";
-import { itemLabel, parseItems, parsePack } from "./catalog";
+import { itemLabel, parseItems, parsePack, parseSkillCodes, parseVhs } from "./catalog";
+
+it("imports individual home and retail VHS labels without lines or CDs", () => {
+  const source = `RecMedia["first"] = {
+    itemDisplayName = "one",
+    title = "show",
+    category = "Retail-VHS",
+    lines = {
+        { text = "dialogue", codes = "ZED+1,ABC+2,MOOD+1" },
+        { text = "more", codes = "ABC+1,RCP=Mix" },
+    }
+}
+RecMedia["second"] = {
+    itemDisplayName = "two",
+    title = "show",
+    category = "Retail-VHS",
+    lines = {
+        { codes = "ZED+0,ABC-1" },
+    }
+}
+RecMedia["home"] = {
+    category = "Home-VHS",
+    itemDisplayName = "family",
+}
+RecMedia["album"] = {
+    category = "CDs",
+}`;
+  const skills = parseSkillCodes(
+    `Interactions.ABC = function(p, n) doSkill(p, n, getText("skill1"), Perks.A); end
+Interactions.ZED = function(p, n) doSkill(p, n, getText("skill2"), Perks.B); end
+Interactions.MOOD = function(p, n) doStat(p, n, getText("stat")); end`,
+    { skill1: "Fishing", skill2: "Tailoring", stat: "Stress" },
+  );
+  expect(
+    parseVhs(
+      source,
+      { one: "VHS: Test E1", two: "VHS: Test E2", family: "Home VHS: Trip" },
+      skills,
+    ),
+  ).toEqual([
+    {
+      baseId: "Base.VHS_Retail",
+      id: "Base.VHS_Retail:first",
+      label: "VHS: Test E1",
+      skills: ["Fishing", "Tailoring"],
+    },
+    { baseId: "Base.VHS_Retail", id: "Base.VHS_Retail:second", label: "VHS: Test E2" },
+    { baseId: "Base.VHS_Home", id: "Base.VHS_Home:home", label: "Home VHS: Trip" },
+  ]);
+  expect(() => parseVhs(source, {}, skills)).toThrow("Missing VHS display name for first");
+});
 
 it("shortens only numbered skill books", () => {
   expect(itemLabel("SkillBook", 'Cooking IV: "Salt: A History"')).toBe("Cooking IV");
