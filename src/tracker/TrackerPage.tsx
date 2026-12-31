@@ -13,7 +13,7 @@ import {
 } from "@tabler/icons-react";
 import { itemDetail, itemsById } from "../catalog";
 import { bookColumns, bookSeries } from "./bookColumns";
-import { Collection } from "./Collection";
+import { Collection, type CollectionView } from "./Collection";
 import type { CollectionKey } from "./collections";
 import { ItemIcon, ItemSearch } from "./ItemSearch";
 import { NoteEditor } from "./NoteEditor";
@@ -165,6 +165,7 @@ function EmptyList({ complete }: { complete: boolean }) {
 export function TrackerPage({ tracker, send }: TrackerProps) {
   const [editing, setEditing] = useState<TrackerItem>();
   const [selected, setSelected] = useState<CollectionKey>("books");
+  const [collectionView, setCollectionView] = useState<CollectionView>("Categories");
   const groups = new Map<string, TrackerItem[]>();
   const found: TrackerItem[] = [];
   for (const item of tracker.items) {
@@ -294,6 +295,8 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
             list={tracker.items}
             selected={selected}
             select={setSelected}
+            view={collectionView}
+            setView={setCollectionView}
             update={update}
           />
         </Tabs.Panel>

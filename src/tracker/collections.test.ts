@@ -2,6 +2,17 @@ import { expect, test } from "vitest";
 import { items } from "../catalog";
 import { collections, collectionIds } from "./collections";
 
+test("alphabetical checklists keep catalog order and list each item once", () => {
+  const order = new Intl.Collator("en", { numeric: true });
+  for (const { items, groups } of [collections.magazines, collections.tapes]) {
+    const labels = items.map((item) => item.label);
+    expect(labels).toEqual([...labels].sort(order.compare));
+    const groupedIds = new Set(groups.flatMap(([, members]) => members.map((item) => item.id)));
+    expect(items).toHaveLength(groupedIds.size);
+    expect(new Set(items.map((item) => item.id))).toEqual(groupedIds);
+  }
+});
+
 test("collections cover individual volumes and recipe magazines only", () => {
   const books = new Map(collections.books.groups);
   expect(books.get("Cooking")?.map((item) => item.id)).toEqual(

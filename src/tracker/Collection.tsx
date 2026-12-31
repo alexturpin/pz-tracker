@@ -1,4 +1,13 @@
-import { ActionIcon, Button, Checkbox, Group, Menu, Text, UnstyledButton } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  Checkbox,
+  Group,
+  Menu,
+  SegmentedControl,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { IconDots } from "@tabler/icons-react";
 import type { CatalogItem } from "../catalog";
@@ -6,17 +15,22 @@ import { collections, type CollectionKey } from "./collections";
 import type { TrackerAction, TrackerItem } from "./model";
 import styles from "./Collection.module.css";
 
+const views = ["Categories", "Alphabetical"] as const;
+export type CollectionView = (typeof views)[number];
+
 type CollectionProps = {
   list: TrackerItem[];
   selected: CollectionKey;
   select: (key: CollectionKey) => void;
+  view: CollectionView;
+  setView: (view: CollectionView) => void;
   update: (action: TrackerAction) => void;
 };
 
 const volumes = ["I", "II", "III", "IV", "V"];
 const keys = Object.keys(collections) as CollectionKey[];
 
-export function Collection({ list, selected, select, update }: CollectionProps) {
+export function Collection({ list, selected, select, view, setView, update }: CollectionProps) {
   const missing = new Set(list.filter((item) => !item.found).map((item) => item.id));
   const current = collections[selected];
   const count = (items: CatalogItem[]) => items.filter((item) => !missing.has(item.id)).length;
@@ -71,9 +85,9 @@ export function Collection({ list, selected, select, update }: CollectionProps) 
     );
   }
 
-  function checkbox(item: CatalogItem, group: string) {
+  function checkbox(item: CatalogItem, group?: string) {
     const book = selected === "books";
-    const other = item.skills?.find((skill) => skill !== group);
+    const skills = item.skills?.filter((skill) => skill !== group).join(", ");
     return (
       <Checkbox
         key={item.id}
@@ -89,7 +103,12 @@ export function Collection({ list, selected, select, update }: CollectionProps) 
               <img alt="" src={item.icon} width={28} height={28} />
               <span>
                 {item.label.replace(/^Magazine: /, "")}
-                {other && <small>Also trains {other}</small>}
+                {skills && (
+                  <small>
+                    {group ? "Also trains " : ""}
+                    {skills}
+                  </small>
+                )}
               </span>
             </>
           )
@@ -123,23 +142,36 @@ export function Collection({ list, selected, select, update }: CollectionProps) 
         <Text size="sm" c="var(--muted)">
           Checked items are owned. Uncheck an item to add it to Wanted.
         </Text>
-        <Group gap={6}>
-          <Button
-            variant="default"
-            size="compact-sm"
-            disabled={owned === current.items.length}
-            onClick={() => confirmAll(true)}
-          >
-            Check all
-          </Button>
-          <Button
-            variant="default"
-            size="compact-sm"
-            disabled={!owned}
-            onClick={() => confirmAll(false)}
-          >
-            Uncheck all
-          </Button>
+        <Group gap="sm" className={selected === "books" ? undefined : styles.controls}>
+          {selected !== "books" && (
+            <SegmentedControl<CollectionView>
+              aria-label="Collection view"
+              data={views}
+              value={view}
+              onChange={setView}
+              size="xs"
+              color="amber"
+              transitionDuration={0}
+            />
+          )}
+          <Group gap={6} wrap="nowrap">
+            <Button
+              variant="default"
+              size="compact-sm"
+              disabled={owned === current.items.length}
+              onClick={() => confirmAll(true)}
+            >
+              Check all
+            </Button>
+            <Button
+              variant="default"
+              size="compact-sm"
+              disabled={!owned}
+              onClick={() => confirmAll(false)}
+            >
+              Uncheck all
+            </Button>
+          </Group>
         </Group>
       </Group>
       {selected === "books" ? (
@@ -180,6 +212,10 @@ export function Collection({ list, selected, select, update }: CollectionProps) 
                 </table>
               </div>
             ))}
+        </div>
+      ) : view === "Alphabetical" ? (
+        <div className={styles.alphabetical}>
+          <div className={styles.panel}>{current.items.map((item) => checkbox(item))}</div>
         </div>
       ) : (
         <div className={styles.groups}>

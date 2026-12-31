@@ -126,8 +126,19 @@
 }
 
 .books tbody tr,
-.entry {
+.groups .entry {
   border-top: 1px solid var(--line);
+}
+
+.alphabetical .panel {
+  break-inside: auto;
+  box-decoration-break: clone;
+}
+
+.alphabetical .entry {
+  break-inside: avoid;
+  /* The panel clips the divider above the first row of each column. */
+  box-shadow: 0 -1px var(--line);
 }
 
 .entry label {
@@ -182,7 +193,8 @@
     gap: 20px;
   }
 
-  .groups {
+  .groups,
+  .alphabetical {
     columns: 2;
     column-gap: 20px;
   }
@@ -199,6 +211,18 @@
 }
 
 @container (max-width: 29rem) {
+  .controls {
+    flex-grow: 1;
+  }
+
+  .controls > * {
+    flex-grow: 1;
+  }
+
+  .controls button {
+    flex: 1;
+  }
+
   .books th:first-child {
     padding-left: 7px;
   }
