@@ -1,36 +1,27 @@
-import {
-  ActionIcon,
-  Button,
-  Checkbox,
-  Group,
-  Menu,
-  SegmentedControl,
-  Text,
-  UnstyledButton,
-} from "@mantine/core";
+import { ActionIcon, Button, Checkbox, Group, Menu, SegmentedControl, Text } from "@mantine/core";
+import { getRouteApi } from "@tanstack/react-router";
 import { modals } from "@mantine/modals";
 import { IconDots } from "@tabler/icons-react";
 import type { CatalogItem } from "../catalog";
 import { collections, type CollectionKey } from "./collections";
 import type { TrackerAction, TrackerItem } from "./model";
+import { trackerDestination, type TrackerSearch } from "./trackerSearch";
 import styles from "./Collection.module.css";
 
-const views = ["Categories", "Alphabetical"] as const;
-export type CollectionView = (typeof views)[number];
+const route = getRouteApi("/t/$id");
 
 type CollectionProps = {
   list: TrackerItem[];
   selected: CollectionKey;
-  select: (key: CollectionKey) => void;
-  view: CollectionView;
-  setView: (view: CollectionView) => void;
+  view: TrackerSearch["view"];
   update: (action: TrackerAction) => void;
 };
 
 const volumes = ["I", "II", "III", "IV", "V"];
 const keys = Object.keys(collections) as CollectionKey[];
 
-export function Collection({ list, selected, select, view, setView, update }: CollectionProps) {
+export function Collection({ list, selected, view, update }: CollectionProps) {
+  const navigate = route.useNavigate();
   const missing = new Set(list.filter((item) => !item.found).map((item) => item.id));
   const current = collections[selected];
   const count = (items: CatalogItem[]) => items.filter((item) => !missing.has(item.id)).length;
@@ -120,35 +111,41 @@ export function Collection({ list, selected, select, view, setView, update }: Co
   const split = Math.ceil(current.groups.length / 2);
   return (
     <>
-      <div className={styles.options} role="group" aria-label="Collections">
+      <nav className={styles.options} aria-label="Collections">
         {keys.map((key) => {
           const { label, items } = collections[key];
           return (
-            <UnstyledButton
-              key={key}
-              className={styles.option}
-              aria-pressed={selected === key}
-              onClick={() => select(key)}
-            >
+            <route.Link key={key} className={styles.option} {...trackerDestination(key, view)}>
               {label}{" "}
               <span>
                 {count(items)}/{items.length}
               </span>
-            </UnstyledButton>
+            </route.Link>
           );
         })}
-      </div>
+      </nav>
       <Group justify="space-between" gap={6} my="md">
         <Text size="sm" c="var(--muted)">
           Checked items are owned. Uncheck an item to add it to Wanted.
         </Text>
         <Group gap="sm" className={selected === "books" ? undefined : styles.controls}>
           {selected !== "books" && (
-            <SegmentedControl<CollectionView>
+            <SegmentedControl
               aria-label="Collection view"
-              data={views}
-              value={view}
-              onChange={setView}
+              data={[
+                { value: "categories", label: "Categories" },
+                { value: "alphabetical", label: "Alphabetical" },
+              ]}
+              value={view ?? "categories"}
+              onChange={(next) =>
+                void navigate({
+                  search: {
+                    collection: selected,
+                    view: next === "alphabetical" ? next : undefined,
+                  },
+                  resetScroll: false,
+                })
+              }
               size="xs"
               color="amber"
               transitionDuration={0}
@@ -213,7 +210,7 @@ export function Collection({ list, selected, select, view, setView, update }: Co
               </div>
             ))}
         </div>
-      ) : view === "Alphabetical" ? (
+      ) : view === "alphabetical" ? (
         <div className={styles.alphabetical}>
           <div className={styles.panel}>{current.items.map((item) => checkbox(item))}</div>
         </div>

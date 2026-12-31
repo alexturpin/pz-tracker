@@ -5,9 +5,11 @@ import { trackerQuery, useTracker } from "../tracker/live";
 import { trackerIdSchema } from "../tracker/model";
 import { rememberTracker } from "../tracker/recent";
 import { TrackerPage } from "../tracker/TrackerPage";
+import { trackerSearch } from "../tracker/trackerSearch";
 import { Header } from "../Header";
 
 export const Route = createFileRoute("/t/$id")({
+  validateSearch: trackerSearch,
   loader: async ({ params, context }) => {
     if (!trackerIdSchema.safeParse(params.id).success) throw notFound();
     const tracker = await context.queryClient.ensureQueryData(trackerQuery(params.id));

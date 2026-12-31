@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActionIcon, Button, Checkbox, Group, Progress, Tabs, Text, Title } from "@mantine/core";
+import { ActionIcon, Button, Checkbox, Group, Progress, Text, Title } from "@mantine/core";
+import { getRouteApi, useHydrated, useLocation } from "@tanstack/react-router";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
@@ -13,12 +14,14 @@ import {
 } from "@tabler/icons-react";
 import { itemDetail, itemsById } from "../catalog";
 import { bookColumns, bookSeries } from "./bookColumns";
-import { Collection, type CollectionView } from "./Collection";
-import type { CollectionKey } from "./collections";
+import { Collection } from "./Collection";
+import { trackerDestination } from "./trackerSearch";
 import { ItemIcon, ItemSearch } from "./ItemSearch";
 import { NoteEditor } from "./NoteEditor";
 import { MAX_QUANTITY, type TrackerAction, type TrackerItem, type TrackerSnapshot } from "./model";
 import styles from "./TrackerPage.module.css";
+
+const route = getRouteApi("/t/$id");
 
 type TrackerProps = {
   tracker: TrackerSnapshot;
@@ -164,8 +167,12 @@ function EmptyList({ complete }: { complete: boolean }) {
 
 export function TrackerPage({ tracker, send }: TrackerProps) {
   const [editing, setEditing] = useState<TrackerItem>();
-  const [selected, setSelected] = useState<CollectionKey>("books");
-  const [collectionView, setCollectionView] = useState<CollectionView>("Categories");
+  const { collection, view } = route.useSearch();
+  const hydrated = useHydrated();
+  const saved = useLocation({ select: (location) => location.state.trackerReturn });
+  const previous = hydrated ? saved : undefined;
+  const selected = collection ?? previous?.collection ?? "books";
+  const collectionView = view ?? previous?.view;
   const groups = new Map<string, TrackerItem[]>();
   const found: TrackerItem[] = [];
   for (const item of tracker.items) {
@@ -210,31 +217,41 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
           Copy link
         </Button>
       </div>
-      <Tabs defaultValue="wanted" keepMounted={false} color="var(--accent)">
-        <div className={styles.navigation}>
-          <Tabs.List aria-label="Tracker">
-            <Tabs.Tab className={styles.tab} value="wanted">
-              Wanted <span className={styles.count}>{total - found.length}</span>
-            </Tabs.Tab>
-            <Tabs.Tab className={styles.tab} value="collection" data-collection>
-              Collection
-            </Tabs.Tab>
-          </Tabs.List>
-          {total > 0 && (
-            <Group gap="sm" className={styles.summary}>
-              <span className={styles.meta}>
-                {found.length}/{total} found
-              </span>
-              <Progress
-                className={styles.progress}
-                value={(100 * found.length) / total}
-                size={5}
-                aria-label="Items found"
-              />
-            </Group>
-          )}
-        </div>
-        <Tabs.Panel value="wanted">
+      <div className={styles.navigation}>
+        <nav aria-label="Tracker">
+          <route.Link
+            className={styles.tab}
+            {...trackerDestination(undefined, collectionView, selected)}
+          >
+            Wanted <span className={styles.count}>{total - found.length}</span>
+          </route.Link>
+          <route.Link className={styles.tab} {...trackerDestination(selected, collectionView)}>
+            Collection
+          </route.Link>
+        </nav>
+        {!collection && total > 0 && (
+          <Group gap="sm" className={styles.summary}>
+            <span className={styles.meta}>
+              {found.length}/{total} found
+            </span>
+            <Progress
+              className={styles.progress}
+              value={(100 * found.length) / total}
+              size={5}
+              aria-label="Items found"
+            />
+          </Group>
+        )}
+      </div>
+      {collection ? (
+        <Collection
+          list={tracker.items}
+          selected={collection}
+          view={collectionView}
+          update={update}
+        />
+      ) : (
+        <>
           <ItemSearch list={tracker.items} onAdd={(id) => send({ type: "add", id })} />
           <section aria-label="Wanted items" className={styles.wanted}>
             {groups.size === 0 ? (
@@ -289,18 +306,8 @@ export function TrackerPage({ tracker, send }: TrackerProps) {
               </Text>
             )}
           </section>
-        </Tabs.Panel>
-        <Tabs.Panel value="collection">
-          <Collection
-            list={tracker.items}
-            selected={selected}
-            select={setSelected}
-            view={collectionView}
-            setView={setCollectionView}
-            update={update}
-          />
-        </Tabs.Panel>
-      </Tabs>
+        </>
+      )}
       {editing && (
         <NoteEditor
           item={editing}
