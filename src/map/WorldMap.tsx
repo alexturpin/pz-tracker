@@ -10,7 +10,6 @@ import {
   IconMapPin,
   IconMapPinPlus,
   IconMapPinFilled,
-  IconCrosshair,
   IconChevronUp,
   IconChevronDown,
   IconWall,
@@ -26,6 +25,8 @@ import {
   unproject,
   zoomBy,
   overview,
+  worldWidth,
+  worldHeight,
   type Camera,
   type Point,
 } from "./geometry";
@@ -89,7 +90,7 @@ const ResultMarker = memo(function ResultMarker({
 export default function WorldMap({ pins, players, send }: Props) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const [view, setView] = useState(() => camera(search));
+  const [view, setView] = useState(() => camera({ ...search, map: "iso" }));
   const [layer] = useState(() => markerLayer(view));
   const current = useRef(view);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -103,13 +104,14 @@ export default function WorldMap({ pins, players, send }: Props) {
   const [high, setHigh] = useState(0);
   const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [outside, setOutside] = useState(false);
+  const [draft, setDraft] = useState<Point & { z: number }>();
   const [data, setData] = useState<Directory>();
   const index = useMemo(() => atlas(data, towns), [data, towns]);
   const selection = view.place ? index.get(view.place) : undefined;
   const [selected, setSelected] = useState<number>();
-  const iso = view.map === "iso";
-  const buildings = iso && view.zoom >= neighborhoodZoom;
+  const buildings = view.zoom >= neighborhoodZoom;
   const pin = pins.find((p) => p.id === selected);
 
   const display = useCallback((next: Camera) => {
@@ -131,7 +133,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     [navigate, display],
   );
   useEffect(() => {
-    display(camera(search));
+    display(camera({ ...search, map: "iso" }));
     return () => window.clearTimeout(timer.current);
   }, [search, display]);
   useEffect(() => {
@@ -165,24 +167,57 @@ export default function WorldMap({ pins, players, send }: Props) {
     return () => r.dispose();
   }, [retry, layer]);
   useEffect(() => renderer.current?.highlight(selection), [selection, retry]);
-  useEffect(() => gestures(canvas.current!, () => current.current, move), [move]);
+  const place = useCallback(
+    (offset: Point) => {
+      const c = current.current;
+      const z = c.zoom >= neighborhoodZoom ? c.floor : 0;
+      const point = unproject(c, offset.x, offset.y, z);
+      const x = Math.floor(point.x),
+        y = Math.floor(point.y);
+      if (x < 0 || y < 0 || x >= worldWidth || y >= worldHeight) {
+        setOutside(true);
+        return;
+      }
+      window.clearTimeout(timer.current);
+      void navigate({ search: mapSearch(c), replace: true, state: (s) => s, resetScroll: false });
+      setPlacing(false);
+      setDraft({ x, y, z });
+    },
+    [navigate],
+  );
+  useEffect(() => {
+    const el = canvas.current!;
+    // Let the wheel zoom through labels, pins and players as well as bare terrain.
+    return gestures(
+      el,
+      () => current.current,
+      move,
+      placing ? place : undefined,
+      el.parentElement!,
+    );
+  }, [move, placing, place]);
+  useEffect(() => {
+    if ((!expanded && !placing) || draft) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (placing) setPlacing(false);
+      else setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded, placing, draft]);
   useEffect(() => {
     if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !adding) setExpanded(false);
-    };
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
     };
-  }, [expanded, adding]);
+  }, [expanded]);
 
   function jump(p: Point & { z?: number }, pinId?: number) {
     setSelected(pinId);
-    const floor = iso ? Math.floor(p.z ?? 0) : 0;
+    const floor = Math.floor(p.z ?? 0);
     move(
       camera({
         ...view,
@@ -191,7 +226,7 @@ export default function WorldMap({ pins, players, send }: Props) {
         x: p.x - 3 * floor,
         y: p.y - 3 * floor,
         floor,
-        zoom: iso ? 48 : 4,
+        zoom: 48,
       }),
       false,
     );
@@ -215,11 +250,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     },
     [index, choose],
   );
-  const z = buildings ? view.floor : 0;
-  const center = unproject(view, 0, 0, z);
-  const x = Math.floor(center.x),
-    y = Math.floor(center.y);
-  const compact = view.zoom < (iso ? 2 : 0.85);
+  const compact = view.zoom < 2;
   const markers =
     selection?.items.filter((p) => {
       const offset = project(view, p.x, p.y);
@@ -253,42 +284,6 @@ export default function WorldMap({ pins, players, send }: Props) {
           choose={choose}
           jump={jump}
         />
-        <div className={styles.modes}>
-          {(["top", "iso"] as const).map((mode) => (
-            <route.Link
-              key={mode}
-              aria-current={mode === view.map ? "page" : undefined}
-              search={mapSearch(
-                camera({
-                  ...view,
-                  map: mode,
-                  zoom:
-                    mode === view.map
-                      ? view.zoom
-                      : view.zoom < neighborhoodZoom
-                        ? view.zoom * (iso ? 0.5 : 2)
-                        : undefined,
-                }),
-              )}
-              state={(s) => s}
-              resetScroll={false}
-            >
-              {mode === "top" ? "Top down" : "Isometric"}
-            </route.Link>
-          ))}
-        </div>
-        {buildings && (
-          <ActionIcon
-            variant={view.walls ? "filled" : "default"}
-            size={36}
-            title="Transparent walls"
-            aria-label="Transparent walls"
-            aria-pressed={!!view.walls}
-            onClick={() => move({ ...view, walls: view.walls ? undefined : "faded" }, false)}
-          >
-            {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
-          </ActionIcon>
-        )}
         <ActionIcon
           variant="default"
           size={36}
@@ -298,59 +293,64 @@ export default function WorldMap({ pins, players, send }: Props) {
           {expanded ? <IconMinimize size={19} /> : <IconMaximize size={19} />}
         </ActionIcon>
       </div>
-      <div className={styles.viewport}>
+      <div className={styles.viewport} data-placing={placing}>
         <canvas
           ref={canvas}
           tabIndex={0}
-          aria-label="Map. Use arrow keys to pan and plus or minus to zoom."
+          aria-label={
+            placing
+              ? "Choose pin location. Pan with arrow keys, press Enter to pin the center or Escape to cancel."
+              : "Map. Use arrow keys to pan and plus or minus to zoom."
+          }
           onPointerDown={() => setSelected(undefined)}
         />
         {busy && !error && <Loader size="sm" aria-label="Loading map" className={styles.loading} />}
-        {labels.map(({ town: t, offset, font, leader }) => (
-          <button
-            type="button"
-            key={t.name}
-            aria-label={t.name}
-            title={t.name}
-            className={styles.town}
-            ref={layer.at(t)}
-            onClick={() => selectMarker(townId(t.name))}
-          >
-            {leader && <i aria-hidden="true" style={leader} />}
-            {offset && (
-              <span style={{ left: offset[0], top: offset[1], fontSize: font }}>{t.name}</span>
-            )}
-          </button>
-        ))}
-        {markers.map((p) => (
-          <ResultMarker
-            key={p.id}
-            point={p}
-            layer={layer}
-            compact={markers.length > 1 && compact}
-            select={selectMarker}
-          />
-        ))}
-        {pins.map((p) => (
-          <button
-            type="button"
-            key={p.id}
-            className={styles.marker}
-            data-compact={compact}
-            aria-label={p.label}
-            ref={layer.at({ x: p.x + 0.5, y: p.y + 0.5 }, p.z)}
-            onClick={() => setSelected(selected === p.id ? undefined : p.id)}
-          >
-            <span>{p.label}</span>
-            <IconMapPin size={compact ? 16 : 26} stroke={2} />
-          </button>
-        ))}
-        {players.map((p) => (
-          <div key={p.name} className={styles.player} ref={layer.at(p, Math.floor(p.z))}>
-            <span>{p.name}</span>
-          </div>
-        ))}
-        {!view.world && <IconCrosshair className={styles.cross} size={22} aria-hidden="true" />}
+        <div inert={placing}>
+          {labels.map(({ town: t, offset, font, leader }) => (
+            <button
+              type="button"
+              key={t.name}
+              aria-label={t.name}
+              title={t.name}
+              className={styles.town}
+              ref={layer.at(t)}
+              onClick={() => selectMarker(townId(t.name))}
+            >
+              {leader && <i aria-hidden="true" style={leader} />}
+              {offset && (
+                <span style={{ left: offset[0], top: offset[1], fontSize: font }}>{t.name}</span>
+              )}
+            </button>
+          ))}
+          {markers.map((p) => (
+            <ResultMarker
+              key={p.id}
+              point={p}
+              layer={layer}
+              compact={markers.length > 1 && compact}
+              select={selectMarker}
+            />
+          ))}
+          {pins.map((p) => (
+            <button
+              type="button"
+              key={p.id}
+              className={styles.marker}
+              data-compact={compact}
+              aria-label={p.label}
+              ref={layer.at({ x: p.x + 0.5, y: p.y + 0.5 }, p.z)}
+              onClick={() => setSelected(selected === p.id ? undefined : p.id)}
+            >
+              <span>{p.label}</span>
+              <IconMapPin size={compact ? 16 : 26} stroke={2} />
+            </button>
+          ))}
+          {players.map((p) => (
+            <div key={p.name} className={styles.player} ref={layer.at(p, Math.floor(p.z))}>
+              <span>{p.name}</span>
+            </div>
+          ))}
+        </div>
         {pin && (
           <div className={styles.detail}>
             <strong>{pin.label}</strong>
@@ -369,8 +369,18 @@ export default function WorldMap({ pins, players, send }: Props) {
           <ActionIcon
             size={38}
             variant="default"
+            aria-label="Show whole map"
+            title="Show whole map"
+            disabled={!!view.world}
+            onClick={() => move({ ...view, world: true }, false)}
+          >
+            <IconZoomScan size={20} />
+          </ActionIcon>
+          <ActionIcon
+            size={38}
+            variant="default"
             aria-label="Zoom in"
-            disabled={view.zoom >= (iso ? 160 : 12)}
+            disabled={view.zoom >= 160}
             onClick={() => move(zoomBy(current.current, 1.5))}
           >
             <IconPlus size={20} />
@@ -387,19 +397,19 @@ export default function WorldMap({ pins, players, send }: Props) {
           >
             <IconMinus size={20} />
           </ActionIcon>
-          <ActionIcon
-            size={38}
-            variant="default"
-            aria-label="Show whole map"
-            title="Show whole map"
-            disabled={!!view.world}
-            onClick={() => move({ ...view, world: true }, false)}
-          >
-            <IconZoomScan size={20} />
-          </ActionIcon>
         </div>
         {buildings && (
           <div className={styles.floor}>
+            <ActionIcon
+              variant={view.walls ? "filled" : "default"}
+              size={38}
+              title="Transparent walls"
+              aria-label="Transparent walls"
+              aria-pressed={!!view.walls}
+              onClick={() => move({ ...view, walls: view.walls ? undefined : "faded" }, false)}
+            >
+              {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
+            </ActionIcon>
             <ActionIcon
               size={38}
               variant="default"
@@ -422,28 +432,26 @@ export default function WorldMap({ pins, players, send }: Props) {
           </div>
         )}
         <output className={styles.coords}>
-          {Math.floor(view.x)}, {Math.floor(view.y)}
+          {placing
+            ? outside
+              ? "Outside map"
+              : "Select a location"
+            : `${Math.floor(view.x)}, ${Math.floor(view.y)}`}
         </output>
-        {!view.world && (
-          <Button
-            className={styles.add}
-            leftSection={<IconMapPinPlus size={18} />}
-            size="sm"
-            disabled={pins.length >= MAX_PINS || x < 0 || y < 0 || x >= 19968 || y >= 16128}
-            onClick={() => {
-              window.clearTimeout(timer.current);
-              void navigate({
-                search: mapSearch(view),
-                replace: true,
-                state: (s) => s,
-                resetScroll: false,
-              });
-              setAdding(true);
-            }}
-          >
-            {pins.length >= MAX_PINS ? "Pin limit" : "Add pin"}
-          </Button>
-        )}
+        <Button
+          className={styles.add}
+          leftSection={placing ? undefined : <IconMapPinPlus size={18} />}
+          size="sm"
+          disabled={!placing && pins.length >= MAX_PINS}
+          onClick={() => {
+            setOutside(false);
+            setSelected(undefined);
+            setPlacing(!placing);
+            if (!placing) canvas.current?.focus({ preventScroll: true });
+          }}
+        >
+          {placing ? "Cancel" : pins.length >= MAX_PINS ? "Pin limit" : "Add pin"}
+        </Button>
         {error && (
           <div className={styles.error}>
             Couldn’t load map data.{" "}
@@ -459,10 +467,10 @@ export default function WorldMap({ pins, players, send }: Props) {
           </div>
         )}
       </div>
-      {adding && (
+      {draft && (
         <PinEditor
-          close={() => setAdding(false)}
-          save={(label) => send({ type: "pin", label, x, y, z })}
+          close={() => setDraft(undefined)}
+          save={(label) => send({ type: "pin", label, ...draft })}
         />
       )}
     </section>

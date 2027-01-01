@@ -4,7 +4,8 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { parsePack } from "./catalog.ts";
-import { convertLot, isWall, lotHeader, pyramid } from "./map.ts";
+import { convertLot, isWall, lotHeader } from "./map.ts";
+import { overview } from "./overview.ts";
 import { directory } from "./places.ts";
 
 const media =
@@ -24,7 +25,7 @@ const packs = ["Tiles2x.floor", "Tiles2x"].map((name) =>
 );
 const inputs = [
   ...packs,
-  join(dir, "pyramid.zip"),
+
   ...cells.flatMap((key) => [
     join(dir, key + ".lotheader"),
     join(dir, "world_" + key + ".lotpack"),
@@ -41,7 +42,12 @@ for (const file of inputs) {
   const meta = statSync(file);
   fingerprint.update(file + ":" + meta.size + ":" + meta.mtimeMs + "\n");
 }
-const stamp = fingerprint.digest("hex");
+const cellVersion = fingerprint.digest("hex");
+const stamp = createHash("sha256")
+  .update(cellVersion)
+  .update(readFileSync("scripts/overview.ts"))
+  .update(readFileSync("src/map/cell.ts"))
+  .digest("hex");
 mkdirSync(out, { recursive: true });
 const index = directory((name) => read(name).toString("utf8"));
 writeFileSync(join(out, "places.bin"), gzipSync(JSON.stringify(index)));
@@ -49,53 +55,12 @@ console.log(
   `Indexed ${index.places.length} places, ${index.streets.length} streets and ${index.crossings.length} intersections.`,
 );
 const manifest = out + "/world.json";
-if (existsSync(manifest)) {
-  const previous = JSON.parse(readFileSync(manifest, "utf8"));
-  if (
-    previous.version === stamp &&
-    previous.cells.length === cells.length &&
-    readdirSync(out).length === previous.total
-  ) {
-    console.log("Map already generated.");
-    process.exit(0);
-  }
-}
-
 const towns = [{ name: "Louisville", x: 12500, y: 2200 }];
 for (const folder of readdirSync(maps).filter((name) => name.endsWith(", KY"))) {
   const info = readFileSync(join(maps, folder, "map.info"), "utf8");
   const x = Number(info.match(/zoomX=(\d+)/)?.[1]),
     y = Number(info.match(/zoomY=(\d+)/)?.[1]);
   if (x && y) towns.push({ name: folder.split(",")[0], x, y });
-}
-
-async function terrain() {
-  const tiles = pyramid(read("pyramid.zip"));
-  const files = [];
-  const tasks = [];
-  for (const level of [4, 2, 0]) {
-    const size = 256 * 2 ** level;
-    for (let y = 0; y * size < 16128; y += 4)
-      for (let x = 0; x * size < 19968; x += 4) {
-        const layers = [];
-        for (let row = 0; row < 4; row++)
-          for (let col = 0; col < 4; col++) {
-            const input = tiles.get(level + "/tile" + (x + col) + "x" + (y + row) + ".png");
-            if (input) layers.push({ input, left: col * 256, top: row * 256 });
-          }
-        const file = "t" + level + "_" + x / 4 + "_" + y / 4 + ".webp";
-        tasks.push(
-          sharp({ create: { width: 1024, height: 1024, channels: 4, background: "#1d211b" } })
-            .composite(layers)
-            .webp({ quality: 88, effort: 1 })
-            .toFile(join(out, file)),
-        );
-        if (tasks.length === 4) await Promise.all(tasks.splice(0));
-        files.push(file);
-      }
-  }
-  await Promise.all(tasks);
-  return files;
 }
 
 function spriteNames(name: string) {
@@ -231,21 +196,46 @@ async function miniatureAtlas(rects: number[][], sheets: Buffer[], side: number)
     .webp({ lossless: true, effort: 2 })
     .toFile(join(out, "mini.webp"));
 }
-console.log("Packing map sprites…");
-const { ids, count } = await atlas();
-console.log("Generating " + cells.length + " cells and " + count + " sprite sheets…");
-for (const [i, key] of cells.entries()) {
-  const header = lotHeader(read(key + ".lotheader"));
-  const bin = convertLot(read("world_" + key + ".lotpack"), header, ids);
-  writeFileSync(join(out, key + ".bin"), gzipSync(bin, { level: 3 }));
-  if (i % 1000 === 999) console.log(i + 1 + " cells");
+const previous = existsSync(manifest)
+  ? (JSON.parse(readFileSync(manifest, "utf8")) as {
+      cellVersion?: string;
+      version: string;
+      tiles: string[];
+      sheets: number;
+    })
+  : undefined;
+const present = new Set(readdirSync(out));
+let count = previous?.sheets ?? 0;
+if (
+  previous?.cellVersion !== cellVersion ||
+  ![
+    "sprites.bin",
+    "mini.webp",
+    ...cells.map((key) => key + ".bin"),
+    ...Array.from({ length: count }, (_, i) => "a" + i + ".webp"),
+  ].every((name) => present.has(name))
+) {
+  console.log("Packing map sprites…");
+  const packed = await atlas();
+  count = packed.count;
+  console.log("Generating " + cells.length + " cells and " + count + " sprite sheets…");
+  for (const [i, key] of cells.entries()) {
+    const header = lotHeader(read(key + ".lotheader"));
+    const bin = convertLot(read("world_" + key + ".lotpack"), header, packed.ids);
+    writeFileSync(join(out, key + ".bin"), gzipSync(bin, { level: 3 }));
+    if (i % 1000 === 999) console.log(i + 1 + " cells");
+  }
+} else if (previous.version === stamp && previous.tiles.every((file) => present.has(file))) {
+  console.log("Map already generated.");
+  process.exit(0);
 }
-console.log("Generating overhead tiles…");
-const tiles = await terrain();
+console.log("Generating isometric tiles…");
+const tiles = await overview(out, cells);
 writeFileSync(
   manifest,
   JSON.stringify({
     version: stamp,
+    cellVersion,
     towns,
     cells,
     tiles,

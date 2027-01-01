@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import { camera, frameCamera, terrainOutline, project, unproject, zoomBy } from "./geometry";
-import { gestures } from "./gestures";
 import { markerLayer } from "./markers";
 import { townLabels } from "./labels";
 import { isWall } from "../../scripts/map";
@@ -14,7 +13,13 @@ test("map links isolate the collection filters and validate coordinates", () => 
     trackerSearch({ map: "iso", x: 123, y: 400, zoom: 36, floor: -1, collection: "books" }),
   ).toEqual({ map: "iso", x: 123, y: 400, zoom: 36, floor: -1 });
   expect(trackerSearch({ map: "top", floor: 3, x: -4, y: Infinity, zoom: 0 })).toEqual({
-    map: "top",
+    map: "iso",
+  });
+  expect(trackerSearch({ map: "top", zoom: 1.5, x: 15, y: 30 })).toEqual({
+    map: "iso",
+    zoom: 3,
+    x: 15,
+    y: 30,
   });
   expect(trackerSearch({ map: "invalid", x: 5 })).toEqual({});
   expect(
@@ -24,56 +29,15 @@ test("map links isolate the collection filters and validate coordinates", () => 
     trackerActionSchema.safeParse({ type: "pin", x: 0, y: 20000, z: 0, label: "Fuel" }).success,
   ).toBe(false);
 });
-test("zoom preserves the crosshair at both limits and across detail levels", () => {
-  for (const map of ["top", "iso"] as const) {
-    const c = camera({ map, x: 8139.33, y: 11736.05, floor: 3 });
-    let next = c;
-    for (const ratio of [0.1, 0.5, 0.001, 0.5, 2, 200, 100, 0.3]) {
-      next = frameCamera(zoomBy(next, ratio), 1100, 650);
-      expect(next.world).toBeUndefined();
-      expect(unproject(next, 0, 0)).toEqual({ x: c.x, y: c.y });
-      expect(project(next, c.x + 3 * c.floor, c.y + 3 * c.floor, c.floor)).toEqual({ x: 0, y: 0 });
-    }
+test("button zoom preserves the center at both limits and across detail levels", () => {
+  const c = camera({ x: 8139.33, y: 11736.05, floor: 3 });
+  let next = c;
+  for (const ratio of [0.1, 0.5, 0.001, 0.5, 2, 200, 100, 0.3]) {
+    next = frameCamera(zoomBy(next, ratio), 1100, 650);
+    expect(next.world).toBeUndefined();
+    expect(unproject(next, 0, 0)).toEqual({ x: c.x, y: c.y });
+    expect(project(next, c.x + 3 * c.floor, c.y + 3 * c.floor, c.floor)).toEqual({ x: 0, y: 0 });
   }
-});
-test("off-center wheel, double-click and pinch stay centered, dragging pans", () => {
-  const canvas = Object.assign(new EventTarget(), {
-    setPointerCapture: () => undefined,
-  });
-  const initial = camera({ map: "iso", x: 100, y: 200, zoom: 12 });
-  let view = initial;
-  const dispose = gestures(
-    canvas,
-    () => view,
-    (c) => {
-      view = c;
-    },
-  );
-  function event(type: string, x: number, id = 1) {
-    canvas.dispatchEvent(
-      Object.assign(new Event(type), {
-        button: 0,
-        pointerId: id,
-        clientX: x,
-        clientY: 30,
-        deltaY: -50,
-        deltaMode: 0,
-      }),
-    );
-  }
-  event("wheel", 300);
-  expect(view.zoom).toBeGreaterThan(12);
-  event("dblclick", 400);
-  const before = view.zoom;
-  event("pointerdown", 10);
-  event("pointerdown", 60, 2);
-  event("pointermove", 110, 2);
-  expect(view.zoom).toBeCloseTo(before * 2);
-  expect(view).toMatchObject({ x: initial.x, y: initial.y });
-  event("lostpointercapture", 110, 2);
-  event("pointermove", 40);
-  expect(view.x).not.toBe(initial.x);
-  dispose();
 });
 test("markers use the last painted frame, including late mounts and upper floors", () => {
   const c = camera({ map: "iso", zoom: 2, x: 100, y: 200 });
@@ -88,9 +52,9 @@ test("markers use the last painted frame, including late mounts and upper floors
   attach(player);
   expect(player.style.translate).toBe(pin.style.translate);
   detach?.();
-  layer.paint(camera({ ...c, map: "top", zoom: 4 }));
+  layer.paint(camera({ ...c, x: 102, zoom: 6 }));
   expect(pin.style.translate).toBe("-4px -2px");
-  expect(player.style.translate).toBe("12px 12px");
+  expect(player.style.translate).toBe("-6px -3px");
 });
 test("changing the visible floor never moves the scene", () => {
   const ground = camera({ map: "iso", zoom: 12 });
@@ -103,24 +67,23 @@ test("changing the visible floor never moves the scene", () => {
   }
 });
 test("an explicit overview fits the terrain and zooms back in from its center", () => {
-  for (const map of ["top", "iso"] as const)
-    for (const [w, h] of [
-      [310, 450],
-      [1200, 390],
-      [1600, 900],
-    ]) {
-      const view = frameCamera(camera({ map, world: true }), w, h);
-      expect(view.zoom).toBeLessThan(0.2);
-      for (const [x, y] of terrainOutline) {
-        const p = project(view, x, y);
-        expect(Math.abs(p.x)).toBeLessThan(w / 2);
-        expect(Math.abs(p.y)).toBeLessThan(h / 2);
-      }
-      const next = frameCamera(zoomBy(view, 1.5), w, h);
-      expect(next.world).toBeUndefined();
-      expect(next).toMatchObject({ x: view.x, y: view.y });
-      expect(frameCamera(camera({ map, zoom: 0.003 }), w, h).zoom).toEqual(view.zoom);
+  for (const [w, h] of [
+    [310, 450],
+    [1200, 390],
+    [1600, 900],
+  ]) {
+    const view = frameCamera(camera({ world: true }), w, h);
+    expect(view.zoom).toBeLessThan(0.2);
+    for (const [x, y] of terrainOutline) {
+      const p = project(view, x, y);
+      expect(Math.abs(p.x)).toBeLessThan(w / 2);
+      expect(Math.abs(p.y)).toBeLessThan(h / 2);
     }
+    const next = frameCamera(zoomBy(view, 1.5), w, h);
+    expect(next.world).toBeUndefined();
+    expect(next).toMatchObject({ x: view.x, y: view.y });
+    expect(frameCamera(camera({ zoom: 0.003 }), w, h).zoom).toEqual(view.zoom);
+  }
 });
 test("wall flags are specific to structural sprites and openings", () => {
   for (const name of [
@@ -141,7 +104,7 @@ test("wall flags are specific to structural sprites and openings", () => {
     world: true,
     walls: "faded",
   });
-  expect(trackerSearch({ map: "top", walls: "faded" })).toEqual({ map: "top" });
+  expect(trackerSearch({ map: "top", walls: "faded" })).toEqual({ map: "iso" });
 });
 test("city labels separate overlapping names and leave the close-up uncluttered", () => {
   const c = camera({ map: "iso", zoom: 0.05, x: 8500, y: 11400 });

@@ -10,7 +10,7 @@ export function townLabels(
   height: number,
   markers: Point[] = [],
 ) {
-  if (view.zoom >= (view.map === "iso" ? 2 : 0.85)) return [];
+  if (view.zoom >= 2) return [];
   const font = width < 540 ? 12 : view.zoom < 0.08 ? 15 : 18;
   const points = towns
     .map((t) => ({ town: t, ...project(view, t.x, t.y) }))
@@ -20,7 +20,6 @@ export function townLabels(
     const p = project(view, marker.x, marker.y);
     occupied.push({ x: p.x, y: p.y - 5, w: 14, h: 16 });
   }
-  if (!view.world) occupied.push({ x: 0, y: 0, w: 20, h: 20 });
   occupied.push(
     { x: width / 2 - 32, y: -height / 2 + 74, w: 58, h: 148 },
     { x: width / 2 - 72, y: height / 2 - 28, w: 144, h: 56 },

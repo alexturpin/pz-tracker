@@ -2,7 +2,11 @@ import * as z from "zod";
 import type { CollectionKey } from "./collections";
 
 const searchSchema = z.object({
-  map: z.enum(["top", "iso"]).optional().catch(undefined),
+  map: z
+    .enum(["top", "iso"])
+    .transform(() => "iso" as const)
+    .optional()
+    .catch(undefined),
   world: z.literal(true).optional().catch(undefined),
   walls: z.literal("faded").optional().catch(undefined),
   place: z
@@ -31,9 +35,9 @@ export function trackerSearch(input: Record<string, unknown>): TrackerSearch {
       world,
       x: world ? undefined : x,
       y: world ? undefined : y,
-      zoom: world ? undefined : zoom,
-      walls: map === "iso" ? walls : undefined,
-      floor: map === "iso" ? floor : undefined,
+      zoom: world ? undefined : input.map === "top" && zoom ? zoom * 2 : zoom,
+      walls: input.map === "top" ? undefined : walls,
+      floor: input.map === "top" ? undefined : floor,
       collection: undefined,
       view: undefined,
     };

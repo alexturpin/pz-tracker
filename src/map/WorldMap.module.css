@@ -15,7 +15,6 @@
   min-height: 0;
 }
 .toolbar,
-.modes,
 .detail,
 .zoom,
 .floor,
@@ -28,7 +27,7 @@
   gap: 10px;
 }
 .search {
-  width: min(460px, 52%);
+  width: min(460px, calc(100% - 46px));
   margin-right: auto;
 }
 .search input {
@@ -80,30 +79,8 @@
     align-items: flex-start;
   }
 }
-.modes {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 6px;
-  padding: 3px;
-}
-.modes a {
-  white-space: nowrap;
-  padding: 5px 13px;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 14px;
-  line-height: 18px;
-  font-weight: 600;
-  border-radius: 4px;
-}
-.modes a:hover {
-  color: var(--ink);
-}
-.modes a[aria-current="page"] {
-  color: #171811;
-  background: var(--accent);
-}
 .viewport {
+  container-type: size;
   isolation: isolate;
   position: relative;
   overflow: hidden;
@@ -129,7 +106,6 @@
   cursor: grabbing;
 }
 .loading,
-.cross,
 .marker,
 .town,
 .player,
@@ -137,7 +113,6 @@
   position: absolute;
   transform: translate(-50%, -50%);
 }
-.cross,
 .town,
 .marker,
 .player,
@@ -149,12 +124,16 @@
   left: 50%;
   top: 28px;
   pointer-events: none;
+  animation: reveal 0s 350ms backwards;
   filter: drop-shadow(0 1px 3px #000);
 }
-.cross {
-  pointer-events: none;
-  color: white;
-  filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #000);
+@keyframes reveal {
+  from {
+    visibility: hidden;
+  }
+}
+.viewport[data-placing="true"] canvas {
+  cursor: crosshair;
 }
 .marker,
 .town {
@@ -333,21 +312,6 @@
   font-size: 14px;
 }
 @container (max-width:35rem) {
-  .toolbar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .search {
-    width: 100%;
-  }
-  .modes {
-    flex: 1;
-  }
-  .modes a {
-    flex: 1;
-    text-align: center;
-    padding-inline: 5px;
-  }
   .map {
     gap: 10px;
   }
@@ -359,9 +323,9 @@
     padding-inline: 8px;
   }
 }
-@container (max-width:19rem) {
-  .modes a {
-    font-size: 12px;
-    padding-inline: 2px;
+@container (max-height: 348px) {
+  .floor {
+    right: 58px;
+    top: 12px;
   }
 }

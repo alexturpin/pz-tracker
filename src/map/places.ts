@@ -181,8 +181,7 @@ export function focusSelection(view: Camera, selection: Selection, width: number
   const { items, id } = selection;
   const target = items[0];
   const origin = camera({ ...view, place: id, x: 0, y: 0, zoom: 1, world: undefined, floor: 0 });
-  const iso = view.map === "iso";
-  const zoom = target.kind === "Town" ? (iso ? 5 : 1.25) : iso ? 32 : 5;
+  const zoom = target.kind === "Town" ? 5 : 32;
   if (items.length === 1 && !target.street) return { ...origin, x: target.x, y: target.y, zoom };
   const points = target.street?.points ?? items;
   const screen = points.map((p) => project(origin, p.x, p.y));

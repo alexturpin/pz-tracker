@@ -243,7 +243,7 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
           </route.Link>
           <route.Link
             className={styles.tab}
-            search={mapReturn ?? { map: "top" }}
+            search={mapReturn ?? { map: "iso" }}
             state={{ trackerReturn: { collection: selected, view: collectionView } }}
             resetScroll={false}
           >

@@ -86,21 +86,19 @@ test("a category includes named places and ranks the closest first", () => {
   expect(rows[0].selection.items[0].town).toBe("Oakville");
   expect(results(index, "Orchard", center).rows[0].selection).toBe(rows[0].selection);
 });
-test("Show all fits in both projections and the URL keeps only the map selection", () => {
+test("Show all fits in the viewport and the URL keeps only the map selection", () => {
   const group = results(index, "Farm", center).groups[0];
-  for (const map of ["top", "iso"] as const) {
-    const view = focusSelection(camera({ map, world: true, floor: 2 }), group, 330, 540);
-    for (const place of group.items) {
-      const p = project(view, place.x, place.y);
-      expect(Math.abs(p.x)).toBeLessThan(120);
-      expect(Math.abs(p.y)).toBeLessThan(215);
-    }
-    expect(view.floor).toBe(0);
-    expect(view.world).toBeUndefined();
-    expect(trackerSearch({ ...zoomBy(view, 2) }).place).toBe(group.id);
+  const view = focusSelection(camera({ world: true, floor: 2 }), group, 330, 540);
+  for (const place of group.items) {
+    const p = project(view, place.x, place.y);
+    expect(Math.abs(p.x)).toBeLessThan(120);
+    expect(Math.abs(p.y)).toBeLessThan(215);
   }
+  expect(view.floor).toBe(0);
+  expect(view.world).toBeUndefined();
+  expect(trackerSearch({ ...zoomBy(view, 2) }).place).toBe(group.id);
   expect(trackerSearch({ place: group.id })).toEqual({});
-  expect(trackerSearch({ map: "top", place: "bad query!" })).toEqual({ map: "top" });
+  expect(trackerSearch({ map: "top", place: "bad query!" })).toEqual({ map: "iso" });
 });
 test("road label anchors use the visible section and stay upright", () => {
   const section = visibleSegment({ x: 500, y: 30 }, { x: -900, y: 30 }, 140, 100)!;

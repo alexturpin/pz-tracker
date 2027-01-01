@@ -1,6 +1,6 @@
 export type Point = { x: number; y: number };
 export type Camera = Point & {
-  map: "top" | "iso";
+  map: "iso";
   zoom: number;
   floor: number;
   world?: true;
@@ -10,8 +10,12 @@ export type Camera = Point & {
 export const worldWidth = 19968,
   worldHeight = 16128;
 export const neighborhoodZoom = 4;
-export const detailZoom = 16;
-// The vanilla pyramid includes gray padding to the 256-square cell
+// The baked 4px tiles already contain the full ground floor. Until
+// individual sprites would look sharper, only fetch the local floor range.
+export function needsSprites(c: Camera, ratio = 1) {
+  return c.floor !== 0 || !!c.walls || c.zoom * ratio >= 6;
+}
+// The world includes unused space out to the 256-square cell
 // boundaries. Use the actual terrain outline for clipping and fitting.
 export const terrainOutline = [
   [0, 4800],
@@ -27,28 +31,26 @@ export function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
 }
 export function camera(input: Partial<Camera>): Camera {
-  const iso = input.map === "iso";
   return {
-    map: iso ? "iso" : "top",
+    map: "iso",
     x: clamp(input.x ?? 10900, 0, 19967.99),
     y: clamp(input.y ?? 9830, 0, 16127.99),
-    zoom: clamp(input.zoom ?? (iso ? 48 : 1.25), 0.001, iso ? 160 : 12),
-    floor: iso ? clamp(input.floor ?? 0, -17, 29) : 0,
+    zoom: clamp(input.zoom ?? 5, 0.001, 160),
+    floor: clamp(input.floor ?? 0, -17, 29),
     world: input.world,
     place: input.place,
-    walls: iso ? input.walls : undefined,
+    walls: input.walls,
   };
 }
 
 // Screen coordinates are relative to the viewport center. One zoom
-// unit is a square on the overhead map or a diamond's full width in 3D.
+// unit is one diamond's full width in CSS pixels.
 export function project(c: Camera, x: number, y: number, z = 0) {
   const a = (x - c.x) * c.zoom,
     b = (y - c.y) * c.zoom;
-  return c.map === "top" ? { x: a, y: b } : { x: (a - b) / 2, y: (a + b) / 4 - z * 1.5 * c.zoom };
+  return { x: (a - b) / 2, y: (a + b) / 4 - z * 1.5 * c.zoom };
 }
 export function unproject(c: Camera, x: number, y: number, z = 0) {
-  if (c.map === "top") return { x: c.x + x / c.zoom, y: c.y + y / c.zoom };
   return { x: c.x + (x + 2 * y) / c.zoom + 3 * z, y: c.y + (2 * y - x) / c.zoom + 3 * z };
 }
 // Only the explicit overview command recenters the camera. Ordinary zoom

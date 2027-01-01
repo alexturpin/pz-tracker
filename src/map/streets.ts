@@ -51,7 +51,7 @@ export function drawStreets(
     ctx.stroke();
     ctx.restore();
   }
-  const scale = c.zoom * (c.map === "iso" ? 0.55 : 1);
+  const scale = c.zoom * 0.55;
   if (scale < 0.85) return;
   ctx.save();
   ctx.font = "600 " + (scale > 3 ? 14 : 12) + "px Inter Variable, sans-serif";
@@ -62,7 +62,6 @@ export function drawStreets(
   ctx.strokeStyle = "#171b17e8";
   ctx.fillStyle = "#fff9e9";
   const occupied = [
-    { x: 0, y: 0, w: 16, h: 16 },
     { x: w - 30, y: -h + 74, w: 31, h: 75 },
     { x: w - 69, y: h - 30, w: 72, h: 32 },
     { x: 69 - w, y: h - 30, w: 72, h: 32 },

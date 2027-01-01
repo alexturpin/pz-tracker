@@ -1,33 +1,9 @@
-import { inflateRawSync } from "node:zlib";
-
 // Sprite families in vanilla tile packs. Fade the openings, trim and
 // overlays with the wall, leaving freestanding furnishings legible.
 export function isWall(name: string) {
   return /^(walls_|fixtures_windows_|fixtures_doors_(?!fences)|overlay_\w+_wall_|d_wallcracks_|f_wallvines_|trash_walls_)/.test(
     name,
   );
-}
-
-// Vanilla pyramid.zip is a single-disk ZIP of PNG tiles. Read entries in
-// memory, never extract paths supplied by the archive to the filesystem.
-export function pyramid(data: Buffer) {
-  const end = data.lastIndexOf(Buffer.from("PK\x05\x06"));
-  if (end < 0) throw Error("Expected map tile archive");
-  let pos = data.readUInt32LE(end + 16);
-  const tiles = new Map<string, Buffer>();
-  for (let i = 0; i < data.readUInt16LE(end + 10); i++) {
-    if (data.readUInt32LE(pos) !== 0x02014b50) throw Error("Invalid pyramid directory");
-    const length = data.readUInt16LE(pos + 28);
-    const name = data.toString("utf8", pos + 46, pos + 46 + length);
-    if (/^[024]\/tile\d+x\d+\.png$/.test(name)) {
-      const start = data.readUInt32LE(pos + 42);
-      const offset = start + 30 + data.readUInt16LE(start + 26) + data.readUInt16LE(start + 28);
-      const blob = data.subarray(offset, offset + data.readUInt32LE(pos + 20));
-      tiles.set(name, data.readUInt16LE(pos + 10) === 8 ? inflateRawSync(blob) : blob);
-    }
-    pos += 46 + length + data.readUInt16LE(pos + 30) + data.readUInt16LE(pos + 32);
-  }
-  return tiles;
 }
 
 export function lotHeader(data: Buffer) {
