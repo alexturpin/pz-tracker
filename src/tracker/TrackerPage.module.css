@@ -1,6 +1,7 @@
 .page:global(.tracker) {
   container-type: inline-size;
   color: var(--ink);
+  padding-top: 12px;
 }
 
 .page[data-map] {
@@ -8,14 +9,6 @@
   flex-direction: column;
   min-height: calc(100dvh - var(--nav-height));
   padding-bottom: 20px;
-}
-
-.heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 16px;
-  align-items: center;
-  margin-bottom: 24px;
 }
 
 .caption,
@@ -26,7 +19,6 @@
   color: var(--accent);
 }
 
-.title,
 .section {
   margin: 0;
   font-family: var(--display);
@@ -34,10 +26,6 @@
   text-transform: uppercase;
   line-height: 1.1;
   overflow-wrap: anywhere;
-}
-
-.heading .title {
-  font-size: clamp(2rem, 5vw, 3rem);
 }
 
 .page .search {
@@ -93,11 +81,35 @@
 }
 
 .bar .section {
+  flex: 1;
+  font-size: 1.55rem;
+  letter-spacing: 0.025em;
+}
+
+.page .toggle {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 1.55rem;
-  letter-spacing: 0.025em;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  border-radius: 6px;
+  outline-offset: -2px;
+}
+
+.toggle svg {
+  color: var(--muted);
+  flex: none;
+}
+
+.toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.toggle:is(:hover, :focus-visible) svg {
+  color: var(--accent);
 }
 
 .navigation {
@@ -183,10 +195,25 @@
 
 .category {
   margin: 0;
-  border-radius: 6px 6px 0 0;
+}
+
+.category .toggle {
+  justify-content: space-between;
   background: #2a2c26;
-  padding: 9px 16px;
+  padding: 10px 16px;
+}
+
+.category .toggle[aria-expanded="true"] {
+  border-radius: 6px 6px 0 0;
   border-bottom: 1px solid var(--line);
+}
+
+.category .toggle:hover {
+  background: #32342d;
+}
+
+.section .toggle {
+  min-height: 36px;
 }
 
 .list {
@@ -319,11 +346,6 @@
 
   .summary .meta {
     font-size: 11px;
-  }
-
-  .heading {
-    gap: 12px 8px;
-    margin-bottom: 18px;
   }
 
   .row {

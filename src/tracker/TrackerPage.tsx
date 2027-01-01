@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import type { Player } from "../map/positions";
 import {
   ActionIcon,
@@ -9,14 +9,13 @@ import {
   Skeleton,
   Text,
   Title,
+  UnstyledButton,
 } from "@mantine/core";
 import { getRouteApi, useHydrated, useLocation } from "@tanstack/react-router";
 import { modals } from "@mantine/modals";
-import { notifications } from "@mantine/notifications";
 import {
-  IconCheck,
+  IconChevronDown,
   IconClipboardCheck,
-  IconLink,
   IconMinus,
   IconNotes,
   IconPlus,
@@ -33,30 +32,13 @@ import styles from "./TrackerPage.module.css";
 
 const route = getRouteApi("/t/$id");
 const WorldMap = lazy(() => import("../map/WorldMap"));
+const categoryId = (category: string) => "wanted-" + encodeURIComponent(category);
 
 type TrackerProps = {
   players: Player[];
   tracker: TrackerSnapshot;
   send: (action: TrackerAction) => Promise<void>;
 };
-
-async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href);
-    notifications.show({
-      id: "copied",
-      title: "Link copied",
-      message: "Anyone with this link can edit the tracker.",
-      icon: <IconCheck aria-hidden="true" size={18} />,
-    });
-  } catch {
-    notifications.show({
-      id: "copy-error",
-      color: "red",
-      message: "Copy the tracker link from your address bar.",
-    });
-  }
-}
 
 type RowProps = {
   item: TrackerItem;
@@ -179,6 +161,30 @@ function EmptyList({ complete }: { complete: boolean }) {
 
 export function TrackerPage({ tracker, send, players }: TrackerProps) {
   const [editing, setEditing] = useState<TrackerItem>();
+  const [collapsed, setCollapsed] = useState(() => new Set<string>());
+  function setOpen(id: string, open: boolean) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (open) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function sectionToggle(id: string, label: ReactNode) {
+    const expanded = !collapsed.has(id);
+    return (
+      <UnstyledButton
+        type="button"
+        className={styles.toggle}
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setOpen(id, !expanded)}
+      >
+        {label}
+        <IconChevronDown size={16} aria-hidden="true" />
+      </UnstyledButton>
+    );
+  }
   const search = route.useSearch();
   const { collection, view, map } = search;
   const hydrated = useHydrated();
@@ -221,17 +227,6 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
 
   return (
     <main className={`tracker ${styles.page}`} data-map={map}>
-      <div className={styles.heading}>
-        <Title order={1} className={styles.title}>
-          {tracker.name}
-        </Title>
-        <Button
-          onClick={() => void copyLink()}
-          leftSection={<IconLink size={18} aria-hidden="true" />}
-        >
-          Copy link
-        </Button>
-      </div>
       <div className={styles.navigation}>
         <nav aria-label="Tracker">
           <route.Link
@@ -283,7 +278,13 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
         />
       ) : (
         <>
-          <ItemSearch list={tracker.items} onAdd={(id) => send({ type: "add", id })} />
+          <ItemSearch
+            list={tracker.items}
+            onAdd={async (id) => {
+              await send({ type: "add", id });
+              setOpen(categoryId(itemsById.get(id)?.category ?? "Other"), true);
+            }}
+          />
           <section aria-label="Wanted items" className={styles.wanted}>
             {groups.size === 0 ? (
               <EmptyList complete={total > 0} />
@@ -291,19 +292,29 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
               <div className={styles.groups}>
                 {Array.from(groups.keys())
                   .sort()
-                  .map((category) => (
-                    <section className={styles.panel} key={category}>
-                      <h2 className={styles.category}>{category}</h2>
-                      {renderList(groups.get(category)!, groups.size === 1)}
-                    </section>
-                  ))}
+                  .map((category) => {
+                    const id = categoryId(category);
+                    return (
+                      <section className={styles.panel} key={category}>
+                        <h2 className={styles.category}>{sectionToggle(id, category)}</h2>
+                        <div id={id} hidden={collapsed.has(id)}>
+                          {renderList(groups.get(category)!, groups.size === 1)}
+                        </div>
+                      </section>
+                    );
+                  })}
               </div>
             )}
           </section>
           <section>
             <Group className={styles.bar} justify="space-between">
               <Title order={2} className={styles.section}>
-                Found <span>{found.length}</span>
+                {sectionToggle(
+                  "found-items",
+                  <>
+                    Found <span>{found.length}</span>
+                  </>,
+                )}
               </Title>
               {found.length > 0 && (
                 <Button
@@ -329,13 +340,15 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
                 </Button>
               )}
             </Group>
-            {found.length ? (
-              <div className={styles.panel}>{renderList(found, true)}</div>
-            ) : (
-              <Text size="sm" c="var(--muted)">
-                Checked items will appear here.
-              </Text>
-            )}
+            <div id="found-items" hidden={collapsed.has("found-items")}>
+              {found.length ? (
+                <div className={styles.panel}>{renderList(found, true)}</div>
+              ) : (
+                <Text size="sm" c="var(--muted)">
+                  Checked items will appear here.
+                </Text>
+              )}
+            </div>
           </section>
         </>
       )}

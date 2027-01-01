@@ -25,7 +25,7 @@ export const Route = createFileRoute("/t/$id")({
     <>
       <Header />
       <Stack component="main" className="tracker">
-        <Skeleton height={48} width="55%" />
+        <Skeleton height={48} width="30%" />
         <Skeleton height={54} />
         <Skeleton height={180} />
       </Stack>
@@ -49,7 +49,7 @@ function TrackerRoute() {
   useEffect(() => rememberTracker(id, name), [id, name]);
   return (
     <>
-      <Header />
+      <Header trackerName={name} />
       <ConnectedTracker key={id} id={id} />
     </>
   );
