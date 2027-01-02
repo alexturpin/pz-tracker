@@ -3,7 +3,7 @@ import { directory, intersections } from "../../scripts/places";
 import { trackerSearch } from "../tracker/trackerSearch";
 import { camera, project, zoomBy } from "./geometry";
 import { atlas, focusSelection, results } from "./places";
-import { visibleSegment } from "./streets";
+import { drawStreets, labelStreets, visibleSegment } from "./streets";
 
 const streets = [
   {
@@ -106,6 +106,76 @@ test("road label anchors use the visible section and stay upright", () => {
   expect(section.length).toBeCloseTo(280);
   expect(Math.abs(section.angle)).toBe(0);
   expect(visibleSegment({ x: 0, y: 120 }, { x: 200, y: 120 }, 140, 100)).toBeUndefined();
+});
+test("street labels merge straight sections but leave the search path intact", () => {
+  const [road] = labelStreets([streets[0]]);
+  expect(road.points).toEqual([
+    { x: 10, y: 50 },
+    { x: 100, y: 50 },
+  ]);
+  expect(streets[0].points).toHaveLength(3);
+});
+
+function labelCanvas() {
+  const names: string[] = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    strokeText() {},
+    measureText: () => ({ width: 60 }),
+    fillText: (name: string) => names.push(name),
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, names };
+}
+
+test("long bends get repeat labels after neighboring streets, skipping short links and pins", () => {
+  const { ctx, names } = labelCanvas();
+  const view = camera({ x: 500, y: 500, zoom: 2 });
+  const roads = labelStreets([
+    {
+      name: "Loop",
+      width: 8,
+      points: [
+        { x: 300, y: 600 },
+        { x: 300, y: 300 },
+        { x: 310, y: 290 },
+        { x: 600, y: 290 },
+      ],
+    },
+    {
+      name: "Side",
+      width: 4,
+      points: [
+        { x: 500, y: 600 },
+        { x: 610, y: 600 },
+      ],
+    },
+  ]);
+  drawStreets(ctx, view, 500, 300, roads);
+  expect(names).toEqual(["Loop", "Side", "Loop"]);
+  names.length = 0;
+  drawStreets(ctx, view, 500, 300, roads, undefined, [
+    { id: 1, label: "Firehouse", x: 555, y: 600, z: 0 },
+  ]);
+  expect(names).toEqual(["Loop", "Loop"]);
+});
+
+test("closely spaced parallel branches don't repeat the same name", () => {
+  const { ctx, names } = labelCanvas();
+  const roads = labelStreets(
+    [500, 550].map((y) => ({
+      name: "Split",
+      width: 6,
+      points: [
+        { x: 450, y },
+        { x: 540, y },
+      ],
+    })),
+  );
+  drawStreets(ctx, camera({ x: 500, y: 500, zoom: 2 }), 500, 300, roads);
+  expect(names).toEqual(["Split"]);
 });
 test("game extraction combines business zones with whole-building markers", () => {
   const files: Record<string, string> = {

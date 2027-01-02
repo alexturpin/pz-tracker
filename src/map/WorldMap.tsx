@@ -241,7 +241,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     r.render(current.current);
     return () => r.dispose();
   }, [retry, layer]);
-  useEffect(() => renderer.current?.highlight(selection), [selection, retry]);
+  useEffect(() => renderer.current?.highlight(selection, pins), [selection, pins, retry]);
   useEffect(() => {
     if (planning && !buildings) setPlacing(false);
   }, [planning, buildings]);

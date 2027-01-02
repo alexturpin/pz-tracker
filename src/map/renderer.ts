@@ -1,4 +1,5 @@
-import { drawStreets } from "./streets";
+import { drawStreets, labelStreets } from "./streets";
+import type { Pin } from "../tracker/model";
 import { drawGrid } from "./coordinates";
 import type { Directory, Street, Selection } from "./places";
 import { needsSprites, neighborhoodZoom, type Camera, type Point } from "./geometry";
@@ -35,6 +36,7 @@ export function createRenderer(
   let view: Camera | undefined;
   let streets: Street[] = [];
   let selected: Selection | undefined;
+  let pins: Pin[] = [];
   let worker: Worker | undefined;
   let detail: Detail | undefined;
   let rendering: RenderRequest | undefined;
@@ -71,7 +73,7 @@ export function createRenderer(
     schedule();
     const data: Directory = await (await unpack("places.bin", "", signal)).json();
     if (signal.aborted) return;
-    streets = [...data.streets].sort((a, b) => b.width - a.width);
+    streets = labelStreets(data.streets);
     onDirectory(data);
     schedule();
   }
@@ -261,15 +263,16 @@ export function createRenderer(
       }
     }
     if (view.grid) drawGrid(ctx, view, w, h);
-    drawStreets(ctx, view, w, h, streets, selected);
+    drawStreets(ctx, view, w, h, streets, selected, pins);
     const { low, high } = visibleFloors(viewport, detail?.bounds ?? []);
     progress(buildings && needsSprites(view, ratio) ? !fresh : waitingForTiles, low, high);
   }
   const resize = new ResizeObserver(schedule);
   resize.observe(canvas);
   return {
-    highlight(selection?: Selection) {
+    highlight(selection: Selection | undefined, markers: Pin[]) {
       selected = selection;
+      pins = markers;
       schedule();
     },
     render(c: Camera) {
