@@ -1,0 +1,32 @@
+[Unit]
+Description=Project Zomboid map position relay
+After=network.target
+
+[Service]
+Type=exec
+User=pz-relay
+Group=pz-relay
+UMask=0077
+LoadCredential=tracker-url:/etc/pz-relay/tracker-url
+LoadCredential=relay-token:/etc/pz-relay/relay-token
+Environment=PZ_TRACKER_URL_FILE=%d/tracker-url
+Environment=PZ_RELAY_TOKEN_FILE=%d/relay-token
+# Adapt the source to the game's dedicated tracker storage directory.
+BindReadOnlyPaths=/var/lib/pz-data/mod_storage/pztracker:/run/pz-relay-input
+Environment=PZ_POSITION_FILE=/run/pz-relay-input/positions.txt
+# Older Node releases may silently skip the import.meta.main entry point.
+ExecStartPre=/usr/bin/node --input-type=module --eval 'if (!import.meta.main) process.exit(1)'
+ExecStart=/usr/bin/node /opt/pz-relay/sidecar.mjs
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SocketBindDeny=any
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
