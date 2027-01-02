@@ -18,6 +18,7 @@
 .detail,
 .zoom,
 .floor,
+.actions,
 .coords,
 .error {
   display: flex;
@@ -292,6 +293,86 @@
   border-radius: 100%;
   border: 2px solid white;
 }
+.player[data-active="true"]::after,
+.playerRow[data-active="true"] .jump::before {
+  background: var(--accent);
+}
+.roster {
+  position: absolute;
+  top: var(--edge);
+  left: var(--edge);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-height: calc(100% - 88px);
+}
+.playerList,
+.roster .playerCount {
+  background: var(--float-bg);
+  border: 1px solid #ffffff30;
+  border-radius: 12px;
+  box-shadow: var(--float-shadow);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.roster .playerCount {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.playerMenu,
+.playerList {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.playerMenu {
+  max-height: min(320px, 70dvh);
+  overflow-wrap: anywhere;
+}
+.playerList {
+  max-width: min(202px, calc(100vw - 120px));
+}
+.playerRow {
+  display: flex;
+  align-items: center;
+  padding-right: 3px;
+}
+.playerRow + .playerRow {
+  border-top: 1px solid #ffffff1a;
+}
+.playerRow .jump {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px 0 13px;
+  height: 40px;
+  font: inherit;
+}
+.jump::before {
+  content: "";
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5bebcd;
+}
+.jump span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jump:hover,
+.roster .playerCount:hover,
+button.coords:hover {
+  color: var(--accent);
+}
 .detail,
 .controls,
 .coords {
@@ -331,6 +412,7 @@
   max-width: calc(100% - 2 * var(--edge) - 104px);
 }
 .zoom,
+.actions,
 .floor {
   flex-direction: column;
   gap: 6px;
@@ -343,12 +425,25 @@
   text-align: center;
   font: 500 14px/24px var(--mono);
 }
-.coords {
+.viewport .coords {
   bottom: var(--edge);
   left: var(--edge);
+  display: flex;
+  gap: 8px;
+  background: var(--float-bg);
+  box-shadow: var(--float-shadow);
+  border-radius: 10px;
   font: 500 13px var(--mono);
   height: 36px;
   padding-inline: 12px;
+}
+@media (width < 980px) {
+  .roster .playerCount {
+    display: flex;
+  }
+  .roster[data-open="false"] .playerList {
+    display: none;
+  }
 }
 .error {
   padding: 14px;
@@ -357,6 +452,9 @@
   font-size: 14px;
 }
 @media (width >= 660px) {
+  .toolbar {
+    max-width: calc(100% - 200px);
+  }
   .map[data-compact="true"] .toolbar {
     max-width: calc(100% - 240px);
   }
@@ -366,12 +464,19 @@
     --edge: 12px;
     min-height: 286px;
   }
-  .controls {
+  .controls,
+  .roster {
     top: 66px;
+  }
+  .roster {
+    max-height: calc(100% - 126px);
+  }
+  .map[data-compact="true"] .controls {
+    gap: 12px;
   }
 }
 @media (max-width: 35rem) {
-  .coords {
+  .viewport .coords {
     font-size: 12px;
     padding-inline: 8px;
   }

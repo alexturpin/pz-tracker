@@ -1,9 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActionIcon, Button, Loader, Text } from "@mantine/core";
+import { ActionIcon, Button, Loader, Text, UnstyledButton } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { getRouteApi } from "@tanstack/react-router";
 import {
   IconMaximize,
+  IconGrid3x3,
+  IconFocus2,
   IconMinimize,
   IconPlus,
   IconMinus,
@@ -20,6 +22,7 @@ import {
 import { MAX_PINS, type Pin, type TrackerAction } from "../tracker/model";
 import {
   camera,
+  centerOn,
   frameCamera,
   neighborhoodZoom,
   project,
@@ -38,6 +41,8 @@ import { createRenderer, type Town } from "./renderer";
 import type { Player } from "./positions";
 import { PinEditor } from "./PinEditor";
 import { MapSearch } from "./MapSearch";
+import { FollowButton, PlayerList } from "./PlayerControls";
+import { blockZoom, formatPoint } from "./coordinates";
 import {
   atlas,
   focusSelection,
@@ -56,6 +61,8 @@ function mapSearch(c: Camera) {
     place: c.place,
     world: c.world,
     walls: c.walls,
+    grid: c.grid,
+    coords: c.coords,
     x: c.world ? undefined : +c.x.toFixed(5),
     y: c.world ? undefined : +c.y.toFixed(5),
     zoom: c.world ? undefined : +c.zoom.toFixed(6),
@@ -91,6 +98,10 @@ const ResultMarker = memo(function ResultMarker({
 export default function WorldMap({ pins, players, send }: Props) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
+  const { id } = route.useParams();
+  const playerKey = "pz-tracker:player:" + id;
+  const [preferred, setPreferred] = useState<string>();
+  const [following, setFollowing] = useState<string>();
   const [view, setView] = useState(() => camera({ ...search, map: "iso" }));
   const [layer] = useState(() => markerLayer(view));
   const current = useRef(view);
@@ -124,7 +135,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     renderer.current?.render(framed);
     return framed;
   }, []);
-  const move = useCallback(
+  const sync = useCallback(
     (next: Camera, replace = true) => {
       const framed = display(next);
       window.clearTimeout(timer.current);
@@ -135,6 +146,36 @@ export default function WorldMap({ pins, players, send }: Props) {
     },
     [navigate, display],
   );
+  const move = useCallback(
+    (next: Camera, replace = true) => {
+      setFollowing(undefined);
+      sync(next, replace);
+    },
+    [sync],
+  );
+  useEffect(() => {
+    const stop = () => setFollowing(undefined);
+    stop();
+    try {
+      setPreferred(localStorage.getItem(playerKey) ?? undefined);
+    } catch {
+      setPreferred(undefined);
+    }
+    window.addEventListener("popstate", stop);
+    return () => window.removeEventListener("popstate", stop);
+  }, [playerKey]);
+  function follow(name?: string) {
+    setFollowing(name);
+    if (!name) return;
+    setSelected(undefined);
+    setPlacing(false);
+    setPreferred(name);
+    try {
+      localStorage.setItem(playerKey, name);
+    } catch {
+      // The in-memory choice still works when browser storage is disabled.
+    }
+  }
   useEffect(() => {
     display(camera({ ...search, map: "iso" }));
     return () => window.clearTimeout(timer.current);
@@ -170,6 +211,25 @@ export default function WorldMap({ pins, players, send }: Props) {
     return () => r.dispose();
   }, [retry, layer]);
   useEffect(() => renderer.current?.highlight(selection), [selection, retry]);
+  useEffect(() => {
+    if (!following) return;
+    const player = players.find((p) => p.name === following);
+    if (!player) {
+      setFollowing(undefined);
+      return;
+    }
+    const c = current.current;
+    const next = centerOn(c, player, Math.max(c.zoom, 18));
+    if (
+      c.world ||
+      c.place ||
+      c.floor !== next.floor ||
+      c.zoom !== next.zoom ||
+      Math.abs(c.x - next.x) > 0.00001 ||
+      Math.abs(c.y - next.y) > 0.00001
+    )
+      sync(next);
+  }, [following, players, sync]);
   const place = useCallback(
     (offset: Point) => {
       const c = current.current;
@@ -218,21 +278,12 @@ export default function WorldMap({ pins, players, send }: Props) {
     };
   }, [expanded]);
 
-  function jump(p: Point & { z?: number }, pinId?: number) {
+  function jump(p: Point & { z?: number; block?: boolean }, pinId?: number) {
     setSelected(pinId);
-    const floor = Math.floor(p.z ?? 0);
-    move(
-      camera({
-        ...view,
-        world: undefined,
-        place: undefined,
-        x: p.x - 3 * floor,
-        y: p.y - 3 * floor,
-        floor,
-        zoom: 48,
-      }),
-      false,
-    );
+    setPlacing(false);
+    const next = centerOn(current.current, p, p.block ? blockZoom(size.width, size.height) : 48);
+    if (p.block !== undefined) next.coords = p.block ? undefined : "exact";
+    move(next, false);
   }
   const choose = useCallback(
     (result?: Selection) => {
@@ -254,6 +305,9 @@ export default function WorldMap({ pins, players, send }: Props) {
     [index, choose],
   );
   const compact = view.zoom < 2;
+  const center = buildings && view.floor ? unproject(view, 0, 0, view.floor) : view;
+  const coordsAction = view.coords ? "Show area coordinates" : "Show exact coordinates";
+  const controlsHeight = 126 + 40 + (buildings ? 200 : 38) + (players.length ? 82 : 38);
   const markers =
     selection?.items.filter((p) => {
       const offset = project(view, p.x, p.y);
@@ -261,11 +315,14 @@ export default function WorldMap({ pins, players, send }: Props) {
         Math.abs(offset.x) <= size.width / 2 + 20 && Math.abs(offset.y) <= size.height / 2 + 42
       );
     }) ?? [];
-  const labels = townLabels(towns, view, size.width, size.height, [
-    ...pins,
-    ...players,
-    ...markers,
-  ]);
+  const labels = townLabels(
+    towns,
+    view,
+    size.width,
+    size.height,
+    [...pins, ...players, ...markers],
+    players.length,
+  );
   function remove(p: Pin) {
     modals.openConfirmModal({
       title: "Remove pin?",
@@ -279,13 +336,13 @@ export default function WorldMap({ pins, players, send }: Props) {
     <section
       className={styles.map}
       data-expanded={expanded}
-      data-compact={size.height > 0 && size.height < (size.width < 660 ? 432 : 384)}
+      data-compact={size.height > 0 && size.height < controlsHeight + (size.width < 660 ? 78 : 32)}
       aria-label="Knox Country map"
     >
       <div className={styles.toolbar}>
         <MapSearch
           index={index}
-          center={view}
+          center={center}
           pins={pins}
           players={players}
           selected={selection}
@@ -302,6 +359,9 @@ export default function WorldMap({ pins, players, send }: Props) {
           {expanded ? <IconMinimize size={19} /> : <IconMaximize size={19} />}
         </ActionIcon>
       </div>
+      {players.length > 0 && !placing && !pin && (
+        <PlayerList players={players} following={following} follow={follow} jump={jump} />
+      )}
       <div className={styles.viewport} data-placing={placing}>
         <canvas
           ref={canvas}
@@ -355,7 +415,12 @@ export default function WorldMap({ pins, players, send }: Props) {
             </button>
           ))}
           {players.map((p) => (
-            <div key={p.name} className={styles.player} ref={layer.at(p, Math.floor(p.z))}>
+            <div
+              key={p.name}
+              className={styles.player}
+              data-active={following === p.name}
+              ref={layer.at(p, Math.floor(p.z))}
+            >
               <span>{p.name}</span>
             </div>
           ))}
@@ -408,62 +473,97 @@ export default function WorldMap({ pins, players, send }: Props) {
               <IconMinus size={20} />
             </ActionIcon>
           </div>
-          {buildings && (
-            <div className={styles.floor}>
-              <ActionIcon
-                variant={view.walls ? "filled" : "default"}
-                size={38}
-                title="Transparent walls"
-                aria-label="Transparent walls"
-                aria-pressed={!!view.walls}
-                onClick={() => move({ ...view, walls: view.walls ? undefined : "faded" }, false)}
-              >
-                {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
-              </ActionIcon>
-              <ActionIcon
-                size={38}
-                variant="default"
-                aria-label="Floor up"
-                disabled={view.floor >= high}
-                onClick={() => move({ ...view, floor: view.floor + 1 })}
-              >
-                <IconChevronUp size={20} />
-              </ActionIcon>
-              <span title="Floor">{view.floor}</span>
-              <ActionIcon
-                size={38}
-                variant="default"
-                aria-label="Floor down"
-                disabled={view.floor <= low}
-                onClick={() => move({ ...view, floor: view.floor - 1 })}
-              >
-                <IconChevronDown size={20} />
-              </ActionIcon>
-            </div>
-          )}
-          <ActionIcon
-            size={38}
-            variant={placing ? "filled" : "default"}
-            aria-label={pinAction}
-            title={pinAction}
-            disabled={!placing && pinLimit}
-            onClick={() => {
-              setOutside(false);
-              setSelected(undefined);
-              setPlacing(!placing);
-              if (!placing) canvas.current?.focus({ preventScroll: true });
-            }}
-          >
-            {placing ? <IconX size={20} /> : <IconMapPinPlus size={20} />}
-          </ActionIcon>
+          <div className={styles.floor}>
+            <ActionIcon
+              size={38}
+              variant={view.grid ? "filled" : "default"}
+              title="Tile borders"
+              aria-label="Tile borders"
+              aria-pressed={!!view.grid}
+              onClick={() =>
+                sync({ ...current.current, grid: view.grid ? undefined : true }, false)
+              }
+            >
+              <IconGrid3x3 size={20} />
+            </ActionIcon>
+            {buildings && (
+              <>
+                <ActionIcon
+                  variant={view.walls ? "filled" : "default"}
+                  size={38}
+                  title="Transparent walls"
+                  aria-label="Transparent walls"
+                  aria-pressed={!!view.walls}
+                  onClick={() =>
+                    sync({ ...current.current, walls: view.walls ? undefined : "faded" }, false)
+                  }
+                >
+                  {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
+                </ActionIcon>
+                <ActionIcon
+                  size={38}
+                  variant="default"
+                  aria-label="Floor up"
+                  disabled={view.floor >= high}
+                  onClick={() => move({ ...view, floor: view.floor + 1 })}
+                >
+                  <IconChevronUp size={20} />
+                </ActionIcon>
+                <span title="Floor">{view.floor}</span>
+                <ActionIcon
+                  size={38}
+                  variant="default"
+                  aria-label="Floor down"
+                  disabled={view.floor <= low}
+                  onClick={() => move({ ...view, floor: view.floor - 1 })}
+                >
+                  <IconChevronDown size={20} />
+                </ActionIcon>
+              </>
+            )}
+          </div>
+          <div className={styles.actions}>
+            {players.length > 0 && (
+              <FollowButton
+                players={players}
+                following={following}
+                follow={follow}
+                preferred={preferred}
+              />
+            )}
+            <ActionIcon
+              size={38}
+              variant={placing ? "filled" : "default"}
+              aria-label={pinAction}
+              title={pinAction}
+              disabled={!placing && pinLimit}
+              onClick={() => {
+                setFollowing(undefined);
+                setOutside(false);
+                setSelected(undefined);
+                setPlacing(!placing);
+                if (!placing) canvas.current?.focus({ preventScroll: true });
+              }}
+            >
+              {placing ? <IconX size={20} /> : <IconMapPinPlus size={20} />}
+            </ActionIcon>
+          </div>
         </div>
-        <output className={styles.coords}>
-          {placing
-            ? outside
-              ? "Outside map"
-              : "Select a location"
-            : `${Math.floor(view.x)}, ${Math.floor(view.y)}`}
-        </output>
+        {placing ? (
+          <output className={styles.coords}>{outside ? "Outside map" : "Select a location"}</output>
+        ) : (
+          <UnstyledButton
+            className={styles.coords}
+            title={coordsAction + " · " + formatPoint(center, !view.coords)}
+            aria-label={formatPoint(center, !!view.coords) + " · " + coordsAction}
+            onClick={() =>
+              sync({ ...current.current, coords: view.coords ? undefined : "exact" }, false)
+            }
+          >
+            {view.coords ? <IconFocus2 size={16} /> : <IconGrid3x3 size={16} />}
+            {formatPoint(center, !!view.coords)}
+          </UnstyledButton>
+        )}
         {error && (
           <div className={styles.error}>
             Couldn’t load map data.{" "}

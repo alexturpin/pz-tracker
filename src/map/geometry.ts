@@ -5,6 +5,8 @@ export type Camera = Point & {
   floor: number;
   world?: true;
   walls?: "faded";
+  grid?: true;
+  coords?: "exact";
   place?: string;
 };
 export const worldWidth = 19968,
@@ -40,6 +42,8 @@ export function camera(input: Partial<Camera>): Camera {
     world: input.world,
     place: input.place,
     walls: input.walls,
+    grid: input.grid,
+    coords: input.coords,
   };
 }
 
@@ -52,6 +56,19 @@ export function project(c: Camera, x: number, y: number, z = 0) {
 }
 export function unproject(c: Camera, x: number, y: number, z = 0) {
   return { x: c.x + (x + 2 * y) / c.zoom + 3 * z, y: c.y + (2 * y - x) / c.zoom + 3 * z };
+}
+
+export function centerOn(c: Camera, point: Point & { z?: number }, zoom: number) {
+  const floor = Math.floor(point.z ?? 0);
+  return camera({
+    ...c,
+    world: undefined,
+    place: undefined,
+    x: point.x - 3 * floor,
+    y: point.y - 3 * floor,
+    floor,
+    zoom,
+  });
 }
 // Only the explicit overview command recenters the camera. Ordinary zoom
 // stops at the same scale, even when looking at the edge of the map.

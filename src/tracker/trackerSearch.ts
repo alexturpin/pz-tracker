@@ -9,6 +9,8 @@ const searchSchema = z.object({
     .catch(undefined),
   world: z.literal(true).optional().catch(undefined),
   walls: z.literal("faded").optional().catch(undefined),
+  grid: z.literal(true).optional().catch(undefined),
+  coords: z.literal("exact").optional().catch(undefined),
   place: z
     .string()
     .max(160)
@@ -26,13 +28,15 @@ const searchSchema = z.object({
 export type TrackerSearch = z.infer<typeof searchSchema>;
 
 export function trackerSearch(input: Record<string, unknown>): TrackerSearch {
-  const { collection, view, map, x, y, zoom, floor, world, walls, place } =
+  const { collection, view, map, x, y, zoom, floor, world, walls, place, grid, coords } =
     searchSchema.parse(input);
   if (map)
     return {
       map,
       place,
       world,
+      grid,
+      coords,
       x: world ? undefined : x,
       y: world ? undefined : y,
       zoom: world ? undefined : input.map === "top" && zoom ? zoom * 2 : zoom,

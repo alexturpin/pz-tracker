@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { CloseButton, Combobox, TextInput, useCombobox } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 import { results, type Atlas, type Selection } from "./places";
-import { worldWidth, worldHeight, type Point } from "./geometry";
+import type { Point } from "./geometry";
+import { coordinateResults, formatPoint } from "./coordinates";
 import type { Pin } from "../tracker/model";
 import type { Player } from "./positions";
 import styles from "./WorldMap.module.css";
@@ -14,7 +15,7 @@ type Props = {
   players: Player[];
   selected?: Selection;
   choose: (selection?: Selection) => void;
-  jump: (point: Point & { z?: number }, pinId?: number) => void;
+  jump: (point: Point & { z?: number; block?: boolean }, pinId?: number) => void;
 };
 
 function distanceLabel(distance: number) {
@@ -32,15 +33,14 @@ export function MapSearch({ index, center, pins, players, selected, choose, jump
     () => (combo.dropdownOpened ? results(index, term, center) : undefined),
     [combo.dropdownOpened, index, term, center],
   );
-  const xy = /^(\d{1,5})[, ]+\s*(\d{1,5})$/.exec(term);
   const rows: { id: string; label: string; meta: string; showAll?: boolean; run: () => void }[] =
     [];
-  if (xy && +xy[1] < worldWidth && +xy[2] < worldHeight) {
+  for (const point of coordinateResults(term)) {
     rows.push({
-      id: "coords",
-      label: xy[1] + ", " + xy[2],
-      meta: "Coordinates",
-      run: () => jump({ x: +xy[1], y: +xy[2] }),
+      id: point.block ? "block" : "coords",
+      label: formatPoint(point, !point.block),
+      meta: point.block ? "100 × 100 area" : "Exact coordinates",
+      run: () => jump(point),
     });
   }
   for (const player of players)

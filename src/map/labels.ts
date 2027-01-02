@@ -9,6 +9,7 @@ export function townLabels(
   width: number,
   height: number,
   markers: Point[] = [],
+  playerCount = 0,
 ) {
   if (view.zoom >= 2) return [];
   const font = width < 540 ? 12 : view.zoom < 0.08 ? 15 : 18;
@@ -21,9 +22,20 @@ export function townLabels(
     occupied.push({ x: p.x, y: p.y - 5, w: 14, h: 16 });
   }
   const narrow = width < 660;
+  const controls = playerCount ? 296 : 252;
+  if (playerCount) {
+    const h = width < 980 ? 50 : Math.min(height - 80, playerCount * 41 + 10);
+    const w = width < 980 ? 90 : 220;
+    occupied.push({
+      x: -width / 2 + w / 2 + 10,
+      y: -height / 2 + (narrow ? 62 : 12) + h / 2,
+      w,
+      h,
+    });
+  }
   occupied.push(
     { x: 0, y: -height / 2 + 32, w: Math.min(width, 528), h: 64 },
-    { x: width / 2 - 32, y: -height / 2 + (narrow ? 158 : 108), w: 64, h: 200 },
+    { x: width / 2 - 32, y: -height / 2 + (narrow ? 60 : 10) + controls / 2, w: 64, h: controls },
     { x: -width / 2 + 72, y: height / 2 - 28, w: 144, h: 56 },
   );
   return points.map((p) => {

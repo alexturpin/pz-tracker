@@ -1,4 +1,5 @@
 import { drawStreets } from "./streets";
+import { drawGrid } from "./coordinates";
 import type { Directory, Street, Selection } from "./places";
 import { needsSprites, neighborhoodZoom, type Camera, type Point } from "./geometry";
 import { download, tiles, tileLevel, unpack } from "./tiles";
@@ -259,6 +260,7 @@ export function createRenderer(
         }
       }
     }
+    if (view.grid) drawGrid(ctx, view, w, h);
     drawStreets(ctx, view, w, h, streets, selected);
     const { low, high } = visibleFloors(viewport, detail?.bounds ?? []);
     progress(buildings && needsSprites(view, ratio) ? !fresh : waitingForTiles, low, high);
