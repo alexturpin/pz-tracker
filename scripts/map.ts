@@ -1,8 +1,31 @@
-// Sprite families in vanilla tile packs. Fade the openings, trim and
-// overlays with the wall, leaving freestanding furnishings legible.
-export function isWall(name: string) {
-  return /^(walls_|fixtures_windows_|fixtures_doors_(?!fences)|overlay_\w+_wall_|d_wallcracks_|f_wallvines_|trash_walls_)/.test(
-    name,
+// Industrial and location-specific packs mix structural pieces with props.
+// Limit the game's "wall" flag to building sets: it also marks fences and rails.
+export function structuralTiles(source: string) {
+  const names = new Set<string>();
+  for (const [, raw, props] of source.matchAll(/\/\/\s*(\w+)\s+tile\s*\{([^}]+)\}/g)) {
+    const name = raw.toLowerCase();
+    if (
+      /^(industry_|location_)/.test(name) &&
+      /^\s*(wall|WallOverlay)\s*=/m.test(props) &&
+      !/^\s*((?:Tall)?Hoppable\w+|IsMoveAble)\s*=/m.test(props)
+    )
+      names.add(name);
+    if (
+      name.startsWith("roofs_") &&
+      (/^\s*isEave\s*=/m.test(props) ||
+        (name.startsWith("roofs_accents_") && /^\s*attached[NWSE]+\s*=/m.test(props)))
+    )
+      names.add(name);
+  }
+  return names;
+}
+
+export function isWall(name: string, structural?: ReadonlySet<string>) {
+  return (
+    structural?.has(name) ||
+    /^(walls_|fixtures_windows_|fixtures_doors_(?!fences)|overlay_\w+_wall_|d_wallcracks_|f_wallvines_|trash_walls_)/.test(
+      name,
+    )
   );
 }
 

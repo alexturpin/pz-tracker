@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { camera, frameCamera, terrainOutline, project, unproject, zoomBy } from "./geometry";
 import { markerLayer } from "./markers";
 import { townLabels } from "./labels";
-import { isWall } from "../../scripts/map";
+import { isWall, structuralTiles } from "../../scripts/map";
 import { indexCell } from "./cell";
 import { publishPositions } from "./publish.server";
 import { trackerSearch } from "../tracker/trackerSearch";
@@ -106,6 +106,37 @@ test("wall flags are specific to structural sprites and openings", () => {
   });
   expect(trackerSearch({ map: "top", walls: "faded" })).toEqual({ map: "iso" });
 });
+test("garage walls, openings and trim fade without hiding industrial props or fences", () => {
+  const tile = (name: string, ...flags: string[]) =>
+    `    // ${name}\r\n    tile\r\n    {\r\n${flags.map((flag) => "        " + flag + " = ").join("\r\n")}\r\n    }`;
+  const structural = structuralTiles(
+    [
+      tile("industry_trucks_01_4", "WallW", "wall"),
+      tile("industry_01_10", "DoorWallW", "wall"),
+      tile("industry_01_32", "WallOverlay", "attachedW"),
+      tile("roofs_03_39", "isEave", "attachedW"),
+      tile("roofs_accents_01_20", "attachedN"),
+      tile("location_barn_01_0", "WallW", "wall"),
+      tile("industry_01_22", "IsMoveAble", "IsTable"),
+      tile("location_example_01_1", "wall", "HoppableW"),
+      tile("location_example_01_2", "WallOverlay", "IsMoveAble"),
+      tile("roofs_03_0", "BlockRain", "WestRoofT"),
+      tile("fencing_01_10", "WallW", "wall"),
+    ].join("\r\n"),
+  );
+  expect([...structural]).toEqual([
+    "industry_trucks_01_4",
+    "industry_01_10",
+    "industry_01_32",
+    "roofs_03_39",
+    "roofs_accents_01_20",
+    "location_barn_01_0",
+  ]);
+  expect(isWall("industry_01_10", structural)).toBe(true);
+  expect(isWall("walls_garage_01_18", structural)).toBe(true);
+  expect(isWall("industry_01_22", structural)).toBe(false);
+});
+
 test("city labels separate overlapping names and leave the close-up uncluttered", () => {
   const c = camera({ map: "iso", zoom: 0.05, x: 8500, y: 11400 });
   const towns = [

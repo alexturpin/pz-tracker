@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { parsePack } from "./catalog.ts";
-import { convertLot, isWall, lotHeader } from "./map.ts";
+import { convertLot, isWall, lotHeader, structuralTiles } from "./map.ts";
 import { overview } from "./overview.ts";
 import { directory } from "./places.ts";
 
@@ -23,7 +23,9 @@ if (!cells.length) throw Error("No world cells found");
 const packs = ["Tiles2x.floor", "Tiles2x"].map((name) =>
   join(media, "texturepacks", name + ".pack"),
 );
+const tileDefinitions = join(media, "tile_definitions", "newtiledefinitions.tiles.txt");
 const inputs = [
+  tileDefinitions,
   ...packs,
 
   ...cells.flatMap((key) => [
@@ -74,6 +76,8 @@ function spriteNames(name: string) {
 }
 
 async function atlas() {
+  const structural = structuralTiles(readFileSync(tileDefinitions, "utf8"));
+  if (!structural.size) throw Error("No structural sprites found in game tile definitions");
   const frequency = new Map<string, number>();
   for (const key of cells) {
     const { names } = lotHeader(read(key + ".lotheader"));
@@ -118,7 +122,7 @@ async function atlas() {
       h / 2,
       padding.left - 64,
       padding.top - 224,
-      Number(isWall(name)),
+      Number(isWall(name, structural)),
     ]);
     x += w + 4;
     height = Math.max(height, h);
