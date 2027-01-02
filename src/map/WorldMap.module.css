@@ -170,7 +170,7 @@
   cursor: crosshair;
 }
 .coverage,
-.generator {
+.equipment {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -188,11 +188,23 @@
 .coverage[data-preview="true"] {
   color: #ffcb4d;
 }
-.coverage rect {
+.coverage[data-kind="rainBarrel"],
+.equipment[data-kind="rainBarrel"] {
+  color: #58caff;
+}
+.coverage[data-kind="rainBarrel"] {
+  fill-opacity: 0.3;
+  stroke-width: 1.25;
+  filter: drop-shadow(0 1px 1px #00182799);
+}
+.coverage[data-kind="rainBarrel"][data-preview="true"] {
+  color: #8bdeff;
+}
+.coverage rect[data-center="true"] {
   fill-opacity: 0.5;
   stroke: #fff8db;
 }
-.generator {
+.equipment {
   padding: 0;
   border: 0;
   background: transparent;
@@ -200,7 +212,7 @@
   cursor: pointer;
   filter: drop-shadow(0 1px 2px #111);
 }
-.generator img {
+.equipment img {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -208,19 +220,19 @@
   pointer-events: none;
   max-width: none;
 }
-.generator:is(:hover, :focus-visible) {
+.equipment:is(:hover, :focus-visible) {
   filter: drop-shadow(0 0 3px var(--accent));
 }
-.generator:disabled {
+.equipment:disabled {
   pointer-events: none;
 }
-.generator svg {
+.equipment svg {
   background: var(--float-bg);
   border-radius: 50%;
   padding: 3px;
   box-sizing: content-box;
 }
-.generator[data-range="false"] svg {
+.equipment[data-range="false"] svg {
   color: var(--muted);
 }
 .marker,
@@ -472,6 +484,14 @@ button.coords:hover {
 .map[data-short="true"] .controls button {
   width: 32px;
   height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+}
+/* With a live player, move Follow below the floor stack on short screens. */
+.map[data-short="true"] .actions > button:first-child:nth-last-child(4) {
+  position: absolute;
+  right: 53px;
+  top: 172px;
 }
 .map[data-compact="true"] .detail {
   max-width: calc(100% - 2 * var(--edge) - 104px);
@@ -544,5 +564,18 @@ button.coords:hover {
   .viewport .coords {
     font-size: 12px;
     padding-inline: 8px;
+  }
+}
+@media (width < 385px) {
+  .map[data-short="true"] .coords {
+    max-width: calc(100% - 124px);
+    height: auto;
+    min-height: 36px;
+    padding-block: 5px;
+    flex-wrap: wrap;
+  }
+  .map[data-short="true"] .coords button {
+    font: 600 12px/1 var(--mantine-font-family);
+    padding-inline: 5px;
   }
 }

@@ -4,7 +4,7 @@ import { IconSearch } from "@tabler/icons-react";
 import { results, type Atlas, type Selection } from "./places";
 import type { Point } from "./geometry";
 import { coordinateResults, formatPoint } from "./coordinates";
-import type { Pin } from "../tracker/model";
+import { equipmentKind, type Pin } from "../tracker/model";
 import type { Player } from "./positions";
 import styles from "./WorldMap.module.css";
 
@@ -57,7 +57,7 @@ export function MapSearch({ index, center, pins, players, selected, choose, jump
       rows.push({
         id: "pin-" + pin.id,
         label: pin.label,
-        meta: pin.generator ? formatPoint(pin, true) + " · Floor " + pin.z : "Saved pin",
+        meta: equipmentKind(pin) ? formatPoint(pin, true) + " · Floor " + pin.z : "Saved pin",
         run: () => jump({ x: pin.x + 0.5, y: pin.y + 0.5, z: pin.z }, pin.id),
       });
     }

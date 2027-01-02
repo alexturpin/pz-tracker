@@ -181,7 +181,7 @@ test("an existing list gains persistent pins without changing its items", async 
   expect(withPin).toEqual({
     ...initial,
     revision: 2,
-    pins: [{ ...point, id: 1, generator: false }],
+    pins: [{ ...point, id: 1, generator: false, rainBarrel: false }],
   });
   await evictDurableObject(stub);
   expect(await stub.read()).toEqual(withPin);
@@ -194,6 +194,7 @@ test("generator migration preserves ordinary pins and keeps generators across re
   await stub.create("Generators");
   const before = await stub.mutate({ type: "pin", x: 25, y: 34, z: 0, label: "Generator" });
   await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("ALTER TABLE pins DROP COLUMN rainBarrel");
     state.storage.sql.exec("ALTER TABLE pins DROP COLUMN generator");
     state.storage.sql.exec(
       "DELETE FROM __drizzle_migrations WHERE created_at >= ?",
@@ -204,10 +205,32 @@ test("generator migration preserves ordinary pins and keeps generators across re
   expect(await stub.read()).toEqual(before);
   const point = { x: 41, y: 32, z: -1, generator: true, label: "Generator" };
   const after = await stub.mutate({ type: "pin", ...point });
-  expect(after?.pins[1]).toEqual({ ...point, id: 2 });
+  expect(after?.pins[1]).toEqual({ ...point, id: 2, rainBarrel: false });
   await evictDurableObject(stub);
   expect(await stub.read()).toEqual(after);
   expect((await stub.mutate({ type: "unpin", id: 2 }))?.pins).toEqual(before?.pins);
+});
+
+test("adding rain barrels preserves generators and normal pins over a restart", async () => {
+  const stub = newTracker();
+  await stub.create("Plumbing");
+  const point = { x: 55, y: 66, z: 1, label: "Rain barrel" };
+  await stub.mutate({ type: "pin", ...point });
+  const before = await stub.mutate({ type: "pin", ...point, label: "Generator", generator: true });
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("ALTER TABLE pins DROP COLUMN rainBarrel");
+    state.storage.sql.exec(
+      "DELETE FROM __drizzle_migrations WHERE created_at >= ?",
+      journal.entries[3].when,
+    );
+  });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(before);
+  const after = await stub.mutate({ type: "pin", ...point, rainBarrel: true });
+  expect(after?.pins[2]).toEqual({ ...point, id: 3, generator: false, rainBarrel: true });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(after);
+  expect((await stub.mutate({ type: "unpin", id: 3 }))?.pins).toEqual(before?.pins);
 });
 
 test("only map viewers receive transient positions and all viewers get pins", async () => {

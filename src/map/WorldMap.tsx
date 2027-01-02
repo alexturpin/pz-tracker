@@ -6,6 +6,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import {
   IconMaximize,
   IconBolt,
+  IconDroplet,
   IconGrid3x3,
   IconFocus2,
   IconMinimize,
@@ -21,7 +22,13 @@ import {
   IconX,
   IconZoomScan,
 } from "@tabler/icons-react";
-import { MAX_PINS, type Pin, type TrackerAction } from "../tracker/model";
+import {
+  MAX_PINS,
+  equipmentKind,
+  type Equipment,
+  type Pin,
+  type TrackerAction,
+} from "../tracker/model";
 import {
   camera,
   centerOn,
@@ -43,8 +50,8 @@ import { PinEditor } from "./PinEditor";
 import { MapSearch } from "./MapSearch";
 import { FollowButton, PlayerList } from "./PlayerControls";
 import { blockZoom, formatPoint } from "./coordinates";
-import { Generator, GeneratorPreview } from "./GeneratorMarker";
-import { tileAt, floorRange, radius, type Location } from "./generator";
+import { EquipmentMarker, EquipmentPreview } from "./EquipmentMarker";
+import { equipmentLabels, tileAt, floorRange, radius, type Location } from "./placement";
 import {
   atlas,
   focusSelection,
@@ -118,7 +125,7 @@ export default function WorldMap({ pins, players, send }: Props) {
   const [high, setHigh] = useState(0);
   const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [placing, setPlacing] = useState<false | "pin" | "generator">(false);
+  const [placing, setPlacing] = useState<false | "pin" | Equipment>(false);
   const [locked, setLocked] = useState<Location>();
   const [saving, setSaving] = useState(false);
   const [hidden, setHidden] = useLocalStorage<number[]>({
@@ -136,9 +143,34 @@ export default function WorldMap({ pins, players, send }: Props) {
   const pinLimit = pins.length >= MAX_PINS;
   const pinAction =
     placing === "pin" ? "Cancel pin placement" : pinLimit ? "Pin limit reached" : "Add pin";
-  const planning = placing === "generator";
-  const generatorAction = planning ? "Cancel generator placement" : "Preview generator range";
-  function startPlacement(mode: "pin" | "generator") {
+  const planning = placing && placing !== "pin" ? placing : undefined;
+  const barrel = planning === "rainBarrel";
+  const generatorAction =
+    planning === "generator" ? "Cancel generator placement" : "Preview generator range";
+  const barrelAction = barrel ? "Cancel rain barrel placement" : "Preview rain barrel plumbing";
+  const activeBarrel = barrel ? locked : pin?.rainBarrel ? pin : undefined;
+  const maxFloor = Math.min(29, Math.max(barrel ? high + 1 : high, activeBarrel?.z ?? high));
+  const minFloor = activeBarrel
+    ? Math.min(low, activeBarrel.z - 1)
+    : barrel
+      ? Math.max(-16, low)
+      : low;
+  function barrelFloorButton(z: number) {
+    const below = view.floor === z - 1;
+    const floor = below ? z : z - 1;
+    const target = below ? "Barrel" : "Plumbing";
+    return (
+      <Button
+        size="compact-sm"
+        variant="default"
+        title={target + " on floor " + floor}
+        onClick={() => move({ ...view, floor })}
+      >
+        {target} · {floor}
+      </Button>
+    );
+  }
+  function startPlacement(mode: "pin" | Equipment) {
     setFollowing(undefined);
     setOutside(false);
     setSelected(undefined);
@@ -146,11 +178,11 @@ export default function WorldMap({ pins, players, send }: Props) {
     setPlacing(placing === mode ? false : mode);
     if (placing !== mode) canvas.current?.focus({ preventScroll: true });
   }
-  async function saveGenerator() {
-    if (!locked || saving) return;
+  async function saveEquipment() {
+    if (!planning || !locked || saving) return;
     setSaving(true);
     try {
-      await send({ type: "pin", label: "Generator", generator: true, ...locked });
+      await send({ type: "pin", label: equipmentLabels[planning], [planning]: true, ...locked });
       setPlacing(false);
     } catch {
       // The shared mutation handler reports errors. Keep the preview for retry.
@@ -268,7 +300,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     (offset: Point) => {
       const c = current.current;
       const point = tileAt(c, offset);
-      if (!point) {
+      if (!point || (planning === "rainBarrel" && point.z <= -17)) {
         setOutside(true);
         return;
       }
@@ -344,7 +376,7 @@ export default function WorldMap({ pins, players, send }: Props) {
   const compact = view.zoom < 2;
   const center = buildings && view.floor ? unproject(view, 0, 0, view.floor) : view;
   const coordsAction = view.coords ? "Show area coordinates" : "Show exact coordinates";
-  const controlsHeight = 126 + 40 + (buildings ? 200 + 44 : 38) + (players.length ? 82 : 38);
+  const controlsHeight = 126 + 40 + (buildings ? 200 + 88 : 38) + (players.length ? 82 : 38);
   const edgeSpace = size.width < 660 ? 78 : 32;
   const markers =
     selection?.items.filter((p) => {
@@ -375,7 +407,7 @@ export default function WorldMap({ pins, players, send }: Props) {
       className={styles.map}
       data-expanded={expanded}
       data-compact={size.height > 0 && size.height < controlsHeight + edgeSpace}
-      data-short={size.height < 272 + edgeSpace}
+      data-short={size.height < (players.length ? 316 : 272) + edgeSpace}
       aria-label="Knox Country map"
     >
       <div className={styles.toolbar}>
@@ -407,7 +439,9 @@ export default function WorldMap({ pins, players, send }: Props) {
           tabIndex={0}
           aria-label={
             planning
-              ? "Preview generator range. Pan with arrow keys, press Enter to choose the center or Escape to cancel."
+              ? "Place " +
+                equipmentLabels[planning] +
+                ". Pan with arrow keys, press Enter to choose the center or Escape to cancel."
               : placing
                 ? "Choose pin location. Pan with arrow keys, press Enter to pin the center or Escape to cancel."
                 : "Map. Use arrow keys to pan and plus or minus to zoom."
@@ -417,20 +451,30 @@ export default function WorldMap({ pins, players, send }: Props) {
         {busy && !error && <Loader size="sm" aria-label="Loading map" className={styles.loading} />}
         <div inert={!!placing}>
           {buildings &&
-            pins
-              .filter((p) => p.generator)
-              .map((p) => (
-                <Generator
-                  key={p.id}
-                  view={view}
-                  layer={layer}
-                  point={p}
-                  hidden={hidden.includes(p.id)}
-                  select={() => setSelected(selected === p.id ? undefined : p.id)}
-                />
-              ))}
+            pins.map((p) => {
+              const kind = equipmentKind(p);
+              return (
+                kind && (
+                  <EquipmentMarker
+                    kind={kind}
+                    key={p.id}
+                    view={view}
+                    layer={layer}
+                    point={p}
+                    hidden={hidden.includes(p.id)}
+                    select={() => setSelected(selected === p.id ? undefined : p.id)}
+                  />
+                )
+              );
+            })}
           {buildings && planning && (
-            <GeneratorPreview view={view} layer={layer} canvas={canvas} locked={locked} />
+            <EquipmentPreview
+              kind={planning}
+              view={view}
+              layer={layer}
+              canvas={canvas}
+              locked={locked}
+            />
           )}
           {labels.map(({ town: t, offset, font, leader }) => (
             <button
@@ -458,7 +502,7 @@ export default function WorldMap({ pins, players, send }: Props) {
             />
           ))}
           {pins
-            .filter((p) => !p.generator || !buildings)
+            .filter((p) => !equipmentKind(p) || !buildings)
             .map((p) => (
               <button
                 type="button"
@@ -470,7 +514,9 @@ export default function WorldMap({ pins, players, send }: Props) {
                 onClick={() => setSelected(selected === p.id ? undefined : p.id)}
               >
                 <span>{p.label}</span>
-                {p.generator ? (
+                {p.rainBarrel ? (
+                  <IconDroplet size={compact ? 16 : 24} />
+                ) : p.generator ? (
                   <IconBolt size={compact ? 16 : 24} />
                 ) : (
                   <IconMapPin size={compact ? 16 : 26} stroke={2} />
@@ -494,7 +540,8 @@ export default function WorldMap({ pins, players, send }: Props) {
             <span>
               {pin.x}, {pin.y} · Floor {pin.z}
             </span>
-            {pin.generator && (
+            {buildings && pin.rainBarrel && barrelFloorButton(pin.z)}
+            {equipmentKind(pin) && (
               <Button
                 size="compact-sm"
                 variant="default"
@@ -504,7 +551,8 @@ export default function WorldMap({ pins, players, send }: Props) {
                   )
                 }
               >
-                {hidden.includes(pin.id) ? "Show range" : "Hide range"}
+                {hidden.includes(pin.id) ? "Show " : "Hide "}
+                {pin.rainBarrel ? "plumbing zone" : "range"}
               </Button>
             )}
             <Button size="compact-sm" variant="subtle" color="red" onClick={() => remove(pin)}>
@@ -580,7 +628,7 @@ export default function WorldMap({ pins, players, send }: Props) {
                   size={38}
                   variant="default"
                   aria-label="Floor up"
-                  disabled={view.floor >= high}
+                  disabled={view.floor >= maxFloor}
                   onClick={() => move({ ...view, floor: view.floor + 1 })}
                 >
                   <IconChevronUp size={20} />
@@ -590,7 +638,7 @@ export default function WorldMap({ pins, players, send }: Props) {
                   size={38}
                   variant="default"
                   aria-label="Floor down"
-                  disabled={view.floor <= low}
+                  disabled={view.floor <= minFloor}
                   onClick={() => move({ ...view, floor: view.floor - 1 })}
                 >
                   <IconChevronDown size={20} />
@@ -620,14 +668,27 @@ export default function WorldMap({ pins, players, send }: Props) {
             {buildings && (
               <ActionIcon
                 size={38}
-                variant={planning ? "filled" : "default"}
+                variant={planning === "generator" ? "filled" : "default"}
                 aria-label={generatorAction}
-                aria-pressed={planning}
+                aria-pressed={planning === "generator"}
                 title={generatorAction}
                 disabled={saving}
                 onClick={() => startPlacement("generator")}
               >
-                {planning ? <IconX size={20} /> : <IconBolt size={20} />}
+                {planning === "generator" ? <IconX size={20} /> : <IconBolt size={20} />}
+              </ActionIcon>
+            )}
+            {buildings && (
+              <ActionIcon
+                size={38}
+                variant={barrel ? "filled" : "default"}
+                aria-label={barrelAction}
+                aria-pressed={barrel}
+                title={barrelAction}
+                disabled={saving || (!barrel && view.floor <= -17)}
+                onClick={() => startPlacement("rainBarrel")}
+              >
+                {barrel ? <IconX size={20} /> : <IconDroplet size={20} />}
               </ActionIcon>
             )}
           </div>
@@ -636,18 +697,20 @@ export default function WorldMap({ pins, players, send }: Props) {
           <div className={styles.coords}>
             {locked ? (
               <>
-                <span>Floor {locked.z}</span>
+                {barrel ? barrelFloorButton(locked.z) : <span>Floor {locked.z}</span>}
                 <Button
                   size="compact-sm"
                   loading={saving}
                   disabled={pinLimit}
-                  onClick={() => void saveGenerator()}
+                  onClick={() => void saveEquipment()}
                 >
-                  {pinLimit ? "Pin limit reached" : "Save generator"}
+                  {pinLimit ? "Pin limit reached" : barrel ? "Save barrel" : "Save generator"}
                 </Button>
               </>
             ) : outside ? (
               "Outside map"
+            ) : barrel ? (
+              "3×3 plumbing · 1 floor below"
             ) : (
               `Pick a tile · ${radius} tiles · ±${floorRange} floors`
             )}

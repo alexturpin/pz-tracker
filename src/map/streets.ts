@@ -1,6 +1,6 @@
 import { neighborhoodZoom, project, type Camera, type Point } from "./geometry";
 import type { Street, Selection } from "./places";
-import type { Pin } from "../tracker/model";
+import { equipmentKind, type Pin } from "../tracker/model";
 
 // Some street polylines have extra vertices at junctions on an otherwise
 // straight run. Collapse these for labeling only, preserving the search path.
@@ -96,7 +96,7 @@ export function drawStreets(
   for (const pin of pins) {
     const p = project(c, pin.x + 0.5, pin.y + 0.5, pin.z);
     if (Math.abs(p.x) > w + 90 || Math.abs(p.y) > h + 60) continue;
-    if (pin.generator && c.zoom >= neighborhoodZoom) {
+    if (equipmentKind(pin) && c.zoom >= neighborhoodZoom) {
       const size = Math.max(15, c.zoom * 0.3);
       occupied.push({ ...p, w: size, h: size });
     } else if (c.zoom < 2) occupied.push({ x: p.x, y: p.y - 8, w: 10, h: 10 });

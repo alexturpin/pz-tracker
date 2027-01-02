@@ -13,16 +13,28 @@ export const pinLabel = z.string().trim().min(1, "Enter a pin name.").max(48);
 export const pinSchema = z.object({
   label: pinLabel,
   generator: z.boolean().optional(),
+  rainBarrel: z.boolean().optional(),
   x: z.int().min(0).max(19967),
   y: z.int().min(0).max(16127),
   z: z.int().min(-17).max(29),
 });
-const savedPin = pinSchema.extend({ id: z.int().positive() });
+function validPlacement(pin: z.infer<typeof pinSchema>) {
+  return !pin.rainBarrel || (!pin.generator && pin.z > -17);
+}
+const savedPin = pinSchema.extend({ id: z.int().positive() }).refine(validPlacement);
 export type Pin = z.infer<typeof savedPin>;
+export function equipmentKind(pin: Pin) {
+  if (pin.rainBarrel) return "rainBarrel" as const;
+  if (pin.generator) return "generator" as const;
+}
+export type Equipment = NonNullable<ReturnType<typeof equipmentKind>>;
 export const MAX_PINS = 200;
 
 export const trackerActionSchema = z.discriminatedUnion("type", [
-  pinSchema.extend({ type: z.literal("pin") }).strict(),
+  pinSchema
+    .extend({ type: z.literal("pin") })
+    .strict()
+    .refine(validPlacement),
   z.strictObject({ type: z.literal("unpin"), id: z.int().positive() }),
   z.strictObject({ type: z.literal("add"), id }),
   z.strictObject({ type: z.literal("adjust"), id, delta: z.literal([1, -1]) }),

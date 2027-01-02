@@ -1,13 +1,22 @@
 import { useEffect, useState, type RefObject } from "react";
-import { IconBoltFilled } from "@tabler/icons-react";
+import { IconBoltFilled, IconDropletFilled } from "@tabler/icons-react";
+import type { Equipment } from "../tracker/model";
 import type { Camera, Point } from "./geometry";
 import type { markerLayer } from "./markers";
-import { coverageOutline, coversFloor, tileAt, type Location } from "./generator";
+import {
+  coverageOutline,
+  equipmentLabels,
+  plumbingTiles,
+  zoneFloor,
+  tileAt,
+  type Location,
+} from "./placement";
 import styles from "./WorldMap.module.css";
 
-type Props = { view: Camera; layer: ReturnType<typeof markerLayer> };
+type Props = { view: Camera; layer: ReturnType<typeof markerLayer>; kind: Equipment };
 
-export function Generator({
+export function EquipmentMarker({
+  kind,
   view,
   layer,
   point,
@@ -20,45 +29,77 @@ export function Generator({
 }) {
   const center = { x: point.x + 0.5, y: point.y + 0.5 };
   const size = Math.max(50, view.zoom);
-  const label = "Generator · " + point.x + ", " + point.y + " · Floor " + point.z;
-  const range = !hidden && coversFloor(point.z, view.floor);
+  const label = equipmentLabels[kind] + " · " + point.x + ", " + point.y + " · Floor " + point.z;
+  const floor = hidden ? undefined : zoneFloor(kind, point.z, view.floor);
+  const barrel = kind === "rainBarrel";
   return (
     <>
-      {range && (
+      {floor !== undefined && (
         <svg
           aria-hidden="true"
           className={styles.coverage}
+          data-kind={kind}
+          data-floor={floor}
           data-preview={!select}
-          ref={layer.at(center, view.floor)}
+          ref={layer.at(center, floor)}
           width={view.zoom}
           height={view.zoom}
           viewBox="-0.5 -0.5 1 1"
         >
+          {barrel && (
+            <line y1="-1.5" y2="0" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+          )}
           <g transform="matrix(.5 .25 -.5 .25 0 0)">
-            <polygon points={coverageOutline} vectorEffect="non-scaling-stroke" />
-            <rect x="-.5" y="-.5" width="1" height="1" vectorEffect="non-scaling-stroke" />
+            {barrel ? (
+              plumbingTiles.map(({ x, y }) => (
+                <rect
+                  key={x + "," + y}
+                  x={x - 0.5}
+                  y={y - 0.5}
+                  width="1"
+                  height="1"
+                  data-center={x === 0 && y === 0}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))
+            ) : (
+              <>
+                <polygon points={coverageOutline} vectorEffect="non-scaling-stroke" />
+                <rect
+                  x="-.5"
+                  y="-.5"
+                  width="1"
+                  height="1"
+                  data-center="true"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </>
+            )}
           </g>
         </svg>
       )}
       <button
         type="button"
-        className={styles.generator}
+        className={styles.equipment}
+        data-kind={kind}
         ref={layer.at(center, point.z)}
         style={{ width: size * 0.6, height: size * 0.6 }}
         title={label}
         aria-label={label}
         disabled={!select}
         onClick={select}
-        data-range={range}
+        data-range={floor !== undefined}
       >
         {point.z === view.floor ? (
           <img
-            src="/catalog/generator-world.png"
+            src={barrel ? "/catalog/rain-barrel-world.png" : "/catalog/generator-world.png"}
             alt=""
             width={size}
             height={size * 2}
             draggable={false}
           />
+        ) : barrel ? (
+          <IconDropletFilled size={20} />
         ) : (
           <IconBoltFilled size={20} />
         )}
@@ -67,7 +108,8 @@ export function Generator({
   );
 }
 
-export function GeneratorPreview({
+export function EquipmentPreview({
+  kind,
   view,
   layer,
   canvas,
@@ -93,5 +135,5 @@ export function GeneratorPreview({
     };
   }, [canvas, locked]);
   const point = locked ?? tileAt(view, offset);
-  return point && <Generator view={view} layer={layer} point={point} />;
+  return point && <EquipmentMarker kind={kind} view={view} layer={layer} point={point} />;
 }

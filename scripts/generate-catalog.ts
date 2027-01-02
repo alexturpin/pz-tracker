@@ -31,6 +31,19 @@ const generator = rows
   .find((row) => row.id === "Base.Generator")
   ?.icons.find((icon) => !icon.startsWith("item_"));
 if (!generator) throw Error("Missing generator world sprite definition");
+const barrelEntity = readFileSync(
+  join(media, "scripts/generated/entities/outdoors/entity_raincollector.txt"),
+  "utf8",
+);
+const rainBarrel = /\bentity\s+RainCollectorRound\s*\{([\s\S]*?)(?=\bentity\s+\w+|$)/
+  .exec(barrelEntity)?.[1]
+  .match(/\bcomponent\s+SpriteConfig\s*\{[\s\S]*?\brow\s*=\s*(\w+)/)?.[1];
+if (!rainBarrel) throw Error("Missing rain barrel world sprite definition");
+const worldSprites = new Map([
+  [generator, "generator-world.png"],
+  [rainBarrel, "rain-barrel-world.png"],
+]);
+wanted.add(rainBarrel);
 for (const { tint } of rows) if (tint) wanted.add(tint.mask);
 const pages = ["UI", "UI2", "Tiles2x", "Tiles2x.floor"].flatMap((name) =>
   parsePack(readFileSync(join(media, "texturepacks", name + ".pack")), wanted),
@@ -39,7 +52,8 @@ const available = new Map(
   pages.flatMap((page) => page.sprites.map((sprite) => [sprite.name, sprite] as const)),
 );
 const selected = new Set<string>();
-if (!available.has(generator)) throw Error("Missing generator world sprite in texture packs");
+for (const name of worldSprites.keys())
+  if (!available.has(name)) throw Error("Missing world sprite in texture packs: " + name);
 const layers = new Map<string, Buffer>();
 const covers = new Map<string, { base: string; mask: string; rgb: number[] }>();
 const fallbackLabels: string[] = [];
@@ -92,8 +106,7 @@ items.sort((a, b) => collator.compare(a.label, b.label) || collator.compare(a.id
 
 mkdirSync(images, { recursive: true });
 const layerNames = new Set([...covers.values()].flatMap(({ base, mask }) => [base, mask]));
-// Decode each selected page once. Keep the generator's full tile padding
-// for the placement preview, separately from its inventory thumbnail.
+// Keep full tile padding for placement previews separately from inventory thumbnails.
 for (const { png, sprites } of pages) {
   const { data: pixels, info } = await sharp(png)
     .ensureAlpha()
@@ -101,12 +114,13 @@ for (const { png, sprites } of pages) {
     .toBuffer({ resolveWithObject: true });
   for (const sprite of sprites) {
     const { name, crop, padding } = sprite;
-    if (name === generator && available.get(name) === sprite) {
+    const worldFile = worldSprites.get(name);
+    if (worldFile && available.get(name) === sprite) {
       await sharp(pixels, { raw: info })
         .extract(crop)
         .extend({ ...padding, background: "transparent" })
         .png()
-        .toFile(join(images, "generator-world.png"));
+        .toFile(join(images, worldFile));
     }
     if ((!selected.has(name) && !layerNames.has(name)) || available.get(name) !== sprite) continue;
     const image = sharp(pixels, { raw: info }).extract(crop);

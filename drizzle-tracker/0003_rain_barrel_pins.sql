@@ -1,0 +1,1 @@
+ALTER TABLE `pins` ADD `rainBarrel` integer DEFAULT false NOT NULL;

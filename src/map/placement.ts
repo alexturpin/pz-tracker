@@ -6,8 +6,13 @@ import {
   type Camera,
   type Point,
 } from "./geometry";
+import type { Equipment } from "../tracker/model";
 
 export type Location = Point & { z: number };
+export const equipmentLabels: Record<Equipment, string> = {
+  generator: "Generator",
+  rainBarrel: "Rain barrel",
+};
 
 // Build 42 GeneratorTileRange and GeneratorVerticalPowerRange. The game
 // compares horizontal tile centers separately from the inclusive floor test.
@@ -16,6 +21,18 @@ export const floorRange = 3;
 export function coversFloor(z: number, floor: number) {
   return Math.abs(floor - z) <= floorRange;
 }
+
+// Build 42 checks the square immediately above a fixture and its eight
+// neighbors. The zone always projects onto the fixture floor, even from above.
+export function zoneFloor(kind: Equipment, z: number, floor: number) {
+  if (kind === "rainBarrel") return floor === z || floor === z - 1 ? z - 1 : undefined;
+  return coversFloor(z, floor) ? floor : undefined;
+}
+
+export const plumbingTiles = Array.from({ length: 9 }, (_, i) => ({
+  x: (i % 3) - 1,
+  y: Math.floor(i / 3) - 1,
+}));
 
 export function tileAt(c: Camera, offset: Point): Location | undefined {
   const z = c.zoom >= neighborhoodZoom ? c.floor : 0;

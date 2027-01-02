@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { camera, project } from "./geometry";
-import { coversFloor, rowRadius, tileAt } from "./generator";
+import { coversFloor, rowRadius, tileAt, plumbingTiles, zoneFloor } from "./placement";
 import { trackerActionSchema } from "../tracker/model";
 
 test("coverage includes the circular boundary on all seven powered levels", () => {
@@ -33,4 +33,21 @@ test("legacy pins remain valid and generator flags must be boolean", () => {
   const pin = { type: "pin", label: "Generator", x: 123, y: 456, z: 0 };
   expect(trackerActionSchema.parse(pin)).toEqual(pin);
   expect(trackerActionSchema.safeParse({ ...pin, generator: "false" }).success).toBe(false);
+  expect(trackerActionSchema.safeParse({ ...pin, generator: true, rainBarrel: true }).success).toBe(
+    false,
+  );
+  expect(trackerActionSchema.safeParse({ ...pin, rainBarrel: true, z: -17 }).success).toBe(false);
+});
+
+test("a rain barrel projects onto all nine fixture squares exactly one level down", () => {
+  expect(plumbingTiles).toHaveLength(9);
+  for (let x = -1; x <= 1; x++)
+    for (let y = -1; y <= 1; y++) expect(plumbingTiles).toContainEqual({ x, y });
+  for (const z of [-1, 0, 2, 29]) {
+    expect(zoneFloor("rainBarrel", z, z)).toBe(z - 1);
+    expect(zoneFloor("rainBarrel", z, z - 1)).toBe(z - 1);
+    expect(zoneFloor("rainBarrel", z, z - 2)).toBeUndefined();
+    expect(zoneFloor("rainBarrel", z, z + 1)).toBeUndefined();
+    expect(zoneFloor("generator", z, z - 2)).toBe(z - 2);
+  }
 });
