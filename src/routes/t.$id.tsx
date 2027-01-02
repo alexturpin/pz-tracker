@@ -25,7 +25,6 @@ export const Route = createFileRoute("/t/$id")({
     <>
       <Header />
       <Stack component="main" className="tracker">
-        <Skeleton height={48} width="30%" />
         <Skeleton height={54} />
         <Skeleton height={180} />
       </Stack>
@@ -47,12 +46,7 @@ function TrackerRoute() {
   const { name } = Route.useLoaderData();
   // A preloaded link isn't a visit. Record it only once the page mounts.
   useEffect(() => rememberTracker(id, name), [id, name]);
-  return (
-    <>
-      <Header trackerName={name} />
-      <ConnectedTracker key={id} id={id} />
-    </>
-  );
+  return <ConnectedTracker key={id} id={id} />;
 }
 function ConnectedTracker({ id }: { id: string }) {
   const map = Route.useSearch({ select: (s) => !!s.map });

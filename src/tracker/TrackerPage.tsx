@@ -22,6 +22,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { itemDetail, itemsById } from "../catalog";
+import { Header } from "../Header";
 import { bookColumns, bookSeries } from "./bookColumns";
 import { Collection } from "./Collection";
 import { trackerDestination } from "./trackerSearch";
@@ -226,9 +227,9 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
   };
 
   return (
-    <main className={`tracker ${styles.page}`} data-map={map}>
-      <div className={styles.navigation}>
-        <nav aria-label="Tracker">
+    <>
+      <Header trackerName={tracker.name}>
+        <nav className={styles.navigation} aria-label="Tracker">
           <route.Link
             className={styles.tab}
             {...trackerDestination(undefined, collectionView, selected, mapReturn)}
@@ -250,116 +251,120 @@ export function TrackerPage({ tracker, send, players }: TrackerProps) {
             Map
           </route.Link>
         </nav>
-        {!collection && !map && total > 0 && (
-          <Group gap="sm" className={styles.summary}>
-            <span className={styles.meta}>
-              {found.length}/{total} found
-            </span>
-            <Progress
-              className={styles.progress}
-              value={(100 * found.length) / total}
-              size={5}
-              aria-label="Items found"
-            />
-          </Group>
-        )}
-      </div>
-      {map ? (
-        <Suspense fallback={<Skeleton flex={1} mih={410} />}>
-          <WorldMap pins={tracker.pins} send={send} players={players} />
-        </Suspense>
-      ) : collection ? (
-        <Collection
-          mapReturn={mapReturn}
-          list={tracker.items}
-          selected={collection}
-          view={collectionView}
-          update={update}
-        />
-      ) : (
-        <>
-          <ItemSearch
+      </Header>
+      <main className={`tracker ${styles.page}`} data-map={map}>
+        {map ? (
+          <Suspense fallback={<Skeleton flex={1} radius={0} />}>
+            <WorldMap pins={tracker.pins} send={send} players={players} />
+          </Suspense>
+        ) : collection ? (
+          <Collection
+            mapReturn={mapReturn}
             list={tracker.items}
-            onAdd={async (id) => {
-              await send({ type: "add", id });
-              setOpen(categoryId(itemsById.get(id)?.category ?? "Other"), true);
-            }}
+            selected={collection}
+            view={collectionView}
+            update={update}
           />
-          <section aria-label="Wanted items" className={styles.wanted}>
-            {groups.size === 0 ? (
-              <EmptyList complete={total > 0} />
-            ) : (
-              <div className={styles.groups}>
-                {Array.from(groups.keys())
-                  .sort()
-                  .map((category) => {
-                    const id = categoryId(category);
-                    return (
-                      <section className={styles.panel} key={category}>
-                        <h2 className={styles.category}>{sectionToggle(id, category)}</h2>
-                        <div id={id} hidden={collapsed.has(id)}>
-                          {renderList(groups.get(category)!, groups.size === 1)}
-                        </div>
-                      </section>
-                    );
-                  })}
-              </div>
-            )}
-          </section>
-          <section>
-            <Group className={styles.bar} justify="space-between">
-              <Title order={2} className={styles.section}>
-                {sectionToggle(
-                  "found-items",
-                  <>
-                    Found <span>{found.length}</span>
-                  </>,
-                )}
-              </Title>
-              {found.length > 0 && (
-                <Button
-                  variant="subtle"
-                  color="gray"
-                  size="compact-sm"
-                  leftSection={<IconTrash size={15} aria-hidden="true" />}
-                  onClick={() =>
-                    modals.openConfirmModal({
-                      title: "Clear found items?",
-                      children: (
-                        <Text size="sm">
-                          All items marked as found and their notes will be removed for everyone.
-                        </Text>
-                      ),
-                      labels: { confirm: "Clear found", cancel: "Cancel" },
-                      confirmProps: { color: "red" },
-                      onConfirm: () => update({ type: "clearFound" }),
-                    })
-                  }
-                >
-                  Clear found
-                </Button>
-              )}
-            </Group>
-            <div id="found-items" hidden={collapsed.has("found-items")}>
-              {found.length ? (
-                <div className={styles.panel}>{renderList(found, true)}</div>
-              ) : (
-                <Text size="sm" c="var(--muted)">
-                  Checked items will appear here.
-                </Text>
+        ) : (
+          <>
+            <div className={styles.searchRow}>
+              <ItemSearch
+                list={tracker.items}
+                onAdd={async (id) => {
+                  await send({ type: "add", id });
+                  setOpen(categoryId(itemsById.get(id)?.category ?? "Other"), true);
+                }}
+              />
+              {total > 0 && (
+                <Group gap="sm" wrap="nowrap" className={styles.summary}>
+                  <span className={styles.meta}>
+                    {found.length}/{total} found
+                  </span>
+                  <Progress
+                    className={styles.progress}
+                    value={(100 * found.length) / total}
+                    size={5}
+                    aria-label="Items found"
+                  />
+                </Group>
               )}
             </div>
-          </section>
-        </>
-      )}
-      {editing && (
-        <NoteEditor
-          item={editing}
-          currentNote={tracker.items.find((item) => item.id === editing.id)?.note}
-          onSave={(note) => send({ type: "note", id: editing.id, note })}
-          onClose={() => setEditing(undefined)}
-        />
-      )}
-    </main>
+            <section aria-label="Wanted items" className={styles.wanted}>
+              {groups.size === 0 ? (
+                <EmptyList complete={total > 0} />
+              ) : (
+                <div className={styles.groups}>
+                  {Array.from(groups.keys())
+                    .sort()
+                    .map((category) => {
+                      const id = categoryId(category);
+                      return (
+                        <section className={styles.panel} key={category}>
+                          <h2 className={styles.category}>{sectionToggle(id, category)}</h2>
+                          <div id={id} hidden={collapsed.has(id)}>
+                            {renderList(groups.get(category)!, groups.size === 1)}
+                          </div>
+                        </section>
+                      );
+                    })}
+                </div>
+              )}
+            </section>
+            <section>
+              <Group className={styles.bar} justify="space-between">
+                <Title order={2} className={styles.section}>
+                  {sectionToggle(
+                    "found-items",
+                    <>
+                      Found <span>{found.length}</span>
+                    </>,
+                  )}
+                </Title>
+                {found.length > 0 && (
+                  <Button
+                    variant="subtle"
+                    color="gray"
+                    size="compact-sm"
+                    leftSection={<IconTrash size={15} aria-hidden="true" />}
+                    onClick={() =>
+                      modals.openConfirmModal({
+                        title: "Clear found items?",
+                        children: (
+                          <Text size="sm">
+                            All items marked as found and their notes will be removed for everyone.
+                          </Text>
+                        ),
+                        labels: { confirm: "Clear found", cancel: "Cancel" },
+                        confirmProps: { color: "red" },
+                        onConfirm: () => update({ type: "clearFound" }),
+                      })
+                    }
+                  >
+                    Clear found
+                  </Button>
+                )}
+              </Group>
+              <div id="found-items" hidden={collapsed.has("found-items")}>
+                {found.length ? (
+                  <div className={styles.panel}>{renderList(found, true)}</div>
+                ) : (
+                  <Text size="sm" c="var(--muted)">
+                    Checked items will appear here.
+                  </Text>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+        {editing && (
+          <NoteEditor
+            item={editing}
+            currentNote={tracker.items.find((item) => item.id === editing.id)?.note}
+            onSave={(note) => send({ type: "note", id: editing.id, note })}
+            onClose={() => setEditing(undefined)}
+          />
+        )}
+      </main>
+    </>
   );
 }

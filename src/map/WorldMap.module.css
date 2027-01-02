@@ -1,18 +1,18 @@
 .map {
+  --edge: 16px;
+  --float-bg: rgb(25 27 23 / 91%);
+  --float-shadow: 0 2px 8px #0004;
+  position: relative;
   display: flex;
-  flex-direction: column;
   flex: 1;
-  min-height: 410px;
-  gap: 14px;
+  min-height: 244px;
 }
 .map[data-expanded="true"] {
   position: fixed;
   inset: 0;
   z-index: 100;
   background: var(--ground);
-  padding: 12px;
   height: 100dvh;
-  min-height: 0;
 }
 .toolbar,
 .detail,
@@ -24,14 +24,49 @@
   align-items: center;
 }
 .toolbar {
+  position: absolute;
+  top: var(--edge);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: min(512px, calc(100% - 2 * var(--edge)));
   gap: 10px;
+  pointer-events: none;
+}
+.toolbar > * {
+  pointer-events: auto;
 }
 .search {
-  width: min(460px, calc(100% - 46px));
-  margin-right: auto;
+  flex: 1;
+  min-width: 0;
 }
-.search input {
+.search input,
+.toolbar > button,
+.controls button,
+.floor span {
+  box-shadow: var(--float-shadow);
+}
+.search input,
+.toolbar > button:not(:hover),
+.controls button[data-variant="default"]:is(:not(:hover), :disabled) {
+  background: var(--float-bg);
+  color: var(--ink);
+  border-color: #ffffff30;
+}
+.search input:focus {
+  border-color: var(--accent);
   background: var(--surface);
+}
+.search input::placeholder {
+  color: #c4c5bb;
+  font-size: clamp(13px, 4vw, 16px);
+}
+.controls button {
+  border-radius: 10px;
+  pointer-events: auto;
+}
+.controls button:disabled svg {
+  opacity: 0.45;
 }
 .dropdown {
   background: var(--surface);
@@ -85,9 +120,7 @@
   position: relative;
   overflow: hidden;
   flex: 1;
-  border-radius: 8px;
   background: #1c211b;
-  border: 1px solid var(--line);
 }
 .viewport canvas {
   display: block;
@@ -122,7 +155,7 @@
 }
 .viewport .loading {
   left: 50%;
-  top: 28px;
+  bottom: 8px;
   pointer-events: none;
   animation: reveal 0s 350ms backwards;
   filter: drop-shadow(0 1px 3px #000);
@@ -228,8 +261,7 @@
 .player span,
 .detail,
 .coords,
-.error,
-.floor {
+.error {
   background: #191b18f5;
   color: var(--ink);
   border-radius: 5px;
@@ -261,16 +293,17 @@
   border: 2px solid white;
 }
 .detail,
-.zoom,
-.floor,
-.coords,
-.viewport .add {
+.controls,
+.coords {
   position: absolute;
+  z-index: 2;
 }
 .detail {
-  left: 12px;
-  top: 12px;
-  max-width: calc(100% - 82px);
+  left: var(--edge);
+  top: calc(var(--edge) + 54px);
+  max-width: calc(100% - 2 * var(--edge) - 58px);
+  max-height: calc(100% - 2 * var(--edge) - 104px);
+  overflow: auto;
   flex-wrap: wrap;
   padding: 10px;
   gap: 8px;
@@ -280,30 +313,42 @@
 .detail span {
   color: var(--muted);
 }
+.controls {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  top: var(--edge);
+  right: var(--edge);
+  gap: 20px;
+  pointer-events: none;
+}
+.map[data-compact="true"] .floor {
+  position: absolute;
+  right: 50px;
+  top: 0;
+}
+.map[data-compact="true"] .detail {
+  max-width: calc(100% - 2 * var(--edge) - 104px);
+}
 .zoom,
 .floor {
-  right: 12px;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
-.zoom {
-  top: 12px;
-}
-.floor {
-  top: 148px;
-  padding: 0;
-  font: 500 14px var(--mono);
+.floor span {
+  background: var(--float-bg);
+  color: var(--ink);
+  border-radius: 6px;
+  width: 38px;
+  text-align: center;
+  font: 500 14px/24px var(--mono);
 }
 .coords {
-  bottom: 12px;
-  left: 12px;
+  bottom: var(--edge);
+  left: var(--edge);
   font: 500 13px var(--mono);
   height: 36px;
   padding-inline: 12px;
-}
-.viewport .add {
-  right: 12px;
-  bottom: 12px;
 }
 .error {
   padding: 14px;
@@ -311,21 +356,23 @@
   white-space: nowrap;
   font-size: 14px;
 }
-@container (max-width:35rem) {
+@media (width >= 660px) {
+  .map[data-compact="true"] .toolbar {
+    max-width: calc(100% - 240px);
+  }
+}
+@media (width < 660px) {
   .map {
-    gap: 10px;
+    --edge: 12px;
+    min-height: 286px;
   }
-  .viewport .add {
-    padding-inline: 10px;
+  .controls {
+    top: 66px;
   }
+}
+@media (max-width: 35rem) {
   .coords {
     font-size: 12px;
     padding-inline: 8px;
-  }
-}
-@container (max-height: 348px) {
-  .floor {
-    right: 58px;
-    top: 12px;
   }
 }

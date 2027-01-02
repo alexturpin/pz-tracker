@@ -2,6 +2,7 @@ import { ActionIcon } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconCheck, IconLink } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 async function copyLink() {
   try {
@@ -21,7 +22,7 @@ async function copyLink() {
   }
 }
 
-export function Header({ trackerName }: { trackerName?: string }) {
+export function Header({ trackerName, children }: { trackerName?: string; children?: ReactNode }) {
   return (
     <header className="site-header">
       <div className="nav-row">
@@ -36,6 +37,7 @@ export function Header({ trackerName }: { trackerName?: string }) {
             <h1 className="tracker-name" title={trackerName}>
               {trackerName}
             </h1>
+            {children}
             <ActionIcon
               size={36}
               aria-label="Copy link"

@@ -14,6 +14,7 @@ import {
   IconChevronDown,
   IconWall,
   IconWallOff,
+  IconX,
   IconZoomScan,
 } from "@tabler/icons-react";
 import { MAX_PINS, type Pin, type TrackerAction } from "../tracker/model";
@@ -113,6 +114,8 @@ export default function WorldMap({ pins, players, send }: Props) {
   const [selected, setSelected] = useState<number>();
   const buildings = view.zoom >= neighborhoodZoom;
   const pin = pins.find((p) => p.id === selected);
+  const pinLimit = pins.length >= MAX_PINS;
+  const pinAction = placing ? "Cancel pin placement" : pinLimit ? "Pin limit reached" : "Add pin";
 
   const display = useCallback((next: Camera) => {
     const el = canvas.current;
@@ -273,7 +276,12 @@ export default function WorldMap({ pins, players, send }: Props) {
     });
   }
   return (
-    <section className={styles.map} data-expanded={expanded} aria-label="Knox Country map">
+    <section
+      className={styles.map}
+      data-expanded={expanded}
+      data-compact={size.height > 0 && size.height < (size.width < 660 ? 432 : 384)}
+      aria-label="Knox Country map"
+    >
       <div className={styles.toolbar}>
         <MapSearch
           index={index}
@@ -286,7 +294,8 @@ export default function WorldMap({ pins, players, send }: Props) {
         />
         <ActionIcon
           variant="default"
-          size={36}
+          size={42}
+          radius="xl"
           aria-label={expanded ? "Exit full screen" : "Full screen"}
           onClick={() => setExpanded(!expanded)}
         >
@@ -365,72 +374,89 @@ export default function WorldMap({ pins, players, send }: Props) {
             </Button>
           </div>
         )}
-        <div className={styles.zoom}>
-          <ActionIcon
-            size={38}
-            variant="default"
-            aria-label="Show whole map"
-            title="Show whole map"
-            disabled={!!view.world}
-            onClick={() => move({ ...view, world: true }, false)}
-          >
-            <IconZoomScan size={20} />
-          </ActionIcon>
-          <ActionIcon
-            size={38}
-            variant="default"
-            aria-label="Zoom in"
-            disabled={view.zoom >= 160}
-            onClick={() => move(zoomBy(current.current, 1.5))}
-          >
-            <IconPlus size={20} />
-          </ActionIcon>
-          <ActionIcon
-            size={38}
-            variant="default"
-            aria-label="Zoom out"
-            disabled={
-              !!view.world ||
-              view.zoom <= overview(view.map, size.width, size.height).zoom + 0.0000005
-            }
-            onClick={() => move(zoomBy(current.current, 1 / 1.5))}
-          >
-            <IconMinus size={20} />
-          </ActionIcon>
-        </div>
-        {buildings && (
-          <div className={styles.floor}>
+        <div className={styles.controls}>
+          <div className={styles.zoom}>
             <ActionIcon
-              variant={view.walls ? "filled" : "default"}
               size={38}
-              title="Transparent walls"
-              aria-label="Transparent walls"
-              aria-pressed={!!view.walls}
-              onClick={() => move({ ...view, walls: view.walls ? undefined : "faded" }, false)}
+              variant="default"
+              aria-label="Show whole map"
+              title="Show whole map"
+              disabled={!!view.world}
+              onClick={() => move({ ...view, world: true }, false)}
             >
-              {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
+              <IconZoomScan size={20} />
             </ActionIcon>
             <ActionIcon
               size={38}
               variant="default"
-              aria-label="Floor up"
-              disabled={view.floor >= high}
-              onClick={() => move({ ...view, floor: view.floor + 1 })}
+              aria-label="Zoom in"
+              disabled={view.zoom >= 160}
+              onClick={() => move(zoomBy(current.current, 1.5))}
             >
-              <IconChevronUp size={20} />
+              <IconPlus size={20} />
             </ActionIcon>
-            <span title="Floor">{view.floor}</span>
             <ActionIcon
               size={38}
               variant="default"
-              aria-label="Floor down"
-              disabled={view.floor <= low}
-              onClick={() => move({ ...view, floor: view.floor - 1 })}
+              aria-label="Zoom out"
+              disabled={
+                !!view.world ||
+                view.zoom <= overview(view.map, size.width, size.height).zoom + 0.0000005
+              }
+              onClick={() => move(zoomBy(current.current, 1 / 1.5))}
             >
-              <IconChevronDown size={20} />
+              <IconMinus size={20} />
             </ActionIcon>
           </div>
-        )}
+          {buildings && (
+            <div className={styles.floor}>
+              <ActionIcon
+                variant={view.walls ? "filled" : "default"}
+                size={38}
+                title="Transparent walls"
+                aria-label="Transparent walls"
+                aria-pressed={!!view.walls}
+                onClick={() => move({ ...view, walls: view.walls ? undefined : "faded" }, false)}
+              >
+                {view.walls ? <IconWallOff size={20} /> : <IconWall size={20} />}
+              </ActionIcon>
+              <ActionIcon
+                size={38}
+                variant="default"
+                aria-label="Floor up"
+                disabled={view.floor >= high}
+                onClick={() => move({ ...view, floor: view.floor + 1 })}
+              >
+                <IconChevronUp size={20} />
+              </ActionIcon>
+              <span title="Floor">{view.floor}</span>
+              <ActionIcon
+                size={38}
+                variant="default"
+                aria-label="Floor down"
+                disabled={view.floor <= low}
+                onClick={() => move({ ...view, floor: view.floor - 1 })}
+              >
+                <IconChevronDown size={20} />
+              </ActionIcon>
+            </div>
+          )}
+          <ActionIcon
+            size={38}
+            variant={placing ? "filled" : "default"}
+            aria-label={pinAction}
+            title={pinAction}
+            disabled={!placing && pinLimit}
+            onClick={() => {
+              setOutside(false);
+              setSelected(undefined);
+              setPlacing(!placing);
+              if (!placing) canvas.current?.focus({ preventScroll: true });
+            }}
+          >
+            {placing ? <IconX size={20} /> : <IconMapPinPlus size={20} />}
+          </ActionIcon>
+        </div>
         <output className={styles.coords}>
           {placing
             ? outside
@@ -438,20 +464,6 @@ export default function WorldMap({ pins, players, send }: Props) {
               : "Select a location"
             : `${Math.floor(view.x)}, ${Math.floor(view.y)}`}
         </output>
-        <Button
-          className={styles.add}
-          leftSection={placing ? undefined : <IconMapPinPlus size={18} />}
-          size="sm"
-          disabled={!placing && pins.length >= MAX_PINS}
-          onClick={() => {
-            setOutside(false);
-            setSelected(undefined);
-            setPlacing(!placing);
-            if (!placing) canvas.current?.focus({ preventScroll: true });
-          }}
-        >
-          {placing ? "Cancel" : pins.length >= MAX_PINS ? "Pin limit" : "Add pin"}
-        </Button>
         {error && (
           <div className={styles.error}>
             Couldn’t load map data.{" "}

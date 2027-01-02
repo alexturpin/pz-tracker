@@ -106,10 +106,12 @@ export function MapSearch({ index, center, pins, players, selected, choose, jump
         <TextInput
           ref={input}
           className={styles.search}
+          radius="xl"
+          size="md"
           aria-label="Go to location"
           autoComplete="off"
           placeholder="Place, street, A & B, pin or X, Y"
-          leftSection={<IconSearch size={17} />}
+          leftSection={<IconSearch size={19} />}
           value={query}
           rightSection={
             query || selected ? (
