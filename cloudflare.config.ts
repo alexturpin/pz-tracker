@@ -16,6 +16,7 @@ export default defineConfig({
     compatibilityFlags: ["nodejs_compat", "enable_ctx_exports"],
     entrypoint,
     exports: { Tracker: exports.durableObject({ storage: "sqlite" }) },
-    observability: { enabled: true },
+    // Tracker links grant edit access. Keep request paths out of invocation logs.
+    observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
   },
 });
