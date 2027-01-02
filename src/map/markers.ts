@@ -4,16 +4,16 @@ import { project, type Camera, type Point } from "./geometry";
 // alongside the canvas, including when React commits a new marker mid-pan.
 export function markerLayer(initial: Camera) {
   let painted = initial;
-  const markers = new Map<HTMLElement, Point & { z: number }>();
+  const markers = new Map<HTMLElement | SVGSVGElement, Point & { z: number }>();
 
-  function position(el: HTMLElement, point: Point & { z: number }) {
+  function position(el: HTMLElement | SVGSVGElement, point: Point & { z: number }) {
     const { x, y } = project(painted, point.x, point.y, point.z);
     el.style.translate = x + "px " + y + "px";
   }
 
   return {
     at({ x, y }: Point, z = 0) {
-      return (el: HTMLElement | null) => {
+      return (el: HTMLElement | SVGSVGElement | null) => {
         if (!el) return;
         const point = { x, y, z };
         markers.set(el, point);

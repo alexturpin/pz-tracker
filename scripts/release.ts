@@ -34,6 +34,7 @@ z.object({
 }).parse(readConfig(`${worker}/worker.config.json`));
 
 const icons = new Set(readdirSync(`${worker}/assets/catalog`).map((file) => "/catalog/" + file));
+if (!icons.delete("/catalog/generator-world.png")) throw Error("Missing generator world sprite.");
 const mapDir = `${worker}/assets/map`;
 const world = z
   .object({

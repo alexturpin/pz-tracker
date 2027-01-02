@@ -1,9 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionIcon, Button, Loader, Text, UnstyledButton } from "@mantine/core";
 import { modals } from "@mantine/modals";
+import { useLocalStorage } from "@mantine/hooks";
 import { getRouteApi } from "@tanstack/react-router";
 import {
   IconMaximize,
+  IconBolt,
   IconGrid3x3,
   IconFocus2,
   IconMinimize,
@@ -29,8 +31,6 @@ import {
   unproject,
   zoomBy,
   overview,
-  worldWidth,
-  worldHeight,
   type Camera,
   type Point,
 } from "./geometry";
@@ -43,6 +43,8 @@ import { PinEditor } from "./PinEditor";
 import { MapSearch } from "./MapSearch";
 import { FollowButton, PlayerList } from "./PlayerControls";
 import { blockZoom, formatPoint } from "./coordinates";
+import { Generator, GeneratorPreview } from "./GeneratorMarker";
+import { tileAt, floorRange, radius, type Location } from "./generator";
 import {
   atlas,
   focusSelection,
@@ -116,7 +118,13 @@ export default function WorldMap({ pins, players, send }: Props) {
   const [high, setHigh] = useState(0);
   const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState<false | "pin" | "generator">(false);
+  const [locked, setLocked] = useState<Location>();
+  const [saving, setSaving] = useState(false);
+  const [hidden, setHidden] = useLocalStorage<number[]>({
+    key: "pz-tracker:hidden-ranges:" + id,
+    defaultValue: [],
+  });
   const [outside, setOutside] = useState(false);
   const [draft, setDraft] = useState<Point & { z: number }>();
   const [data, setData] = useState<Directory>();
@@ -126,7 +134,30 @@ export default function WorldMap({ pins, players, send }: Props) {
   const buildings = view.zoom >= neighborhoodZoom;
   const pin = pins.find((p) => p.id === selected);
   const pinLimit = pins.length >= MAX_PINS;
-  const pinAction = placing ? "Cancel pin placement" : pinLimit ? "Pin limit reached" : "Add pin";
+  const pinAction =
+    placing === "pin" ? "Cancel pin placement" : pinLimit ? "Pin limit reached" : "Add pin";
+  const planning = placing === "generator";
+  const generatorAction = planning ? "Cancel generator placement" : "Preview generator range";
+  function startPlacement(mode: "pin" | "generator") {
+    setFollowing(undefined);
+    setOutside(false);
+    setSelected(undefined);
+    setLocked(undefined);
+    setPlacing(placing === mode ? false : mode);
+    if (placing !== mode) canvas.current?.focus({ preventScroll: true });
+  }
+  async function saveGenerator() {
+    if (!locked || saving) return;
+    setSaving(true);
+    try {
+      await send({ type: "pin", label: "Generator", generator: true, ...locked });
+      setPlacing(false);
+    } catch {
+      // The shared mutation handler reports errors. Keep the preview for retry.
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const display = useCallback((next: Camera) => {
     const el = canvas.current;
@@ -212,6 +243,9 @@ export default function WorldMap({ pins, players, send }: Props) {
   }, [retry, layer]);
   useEffect(() => renderer.current?.highlight(selection), [selection, retry]);
   useEffect(() => {
+    if (planning && !buildings) setPlacing(false);
+  }, [planning, buildings]);
+  useEffect(() => {
     if (!following) return;
     const player = players.find((p) => p.name === following);
     if (!player) {
@@ -233,20 +267,22 @@ export default function WorldMap({ pins, players, send }: Props) {
   const place = useCallback(
     (offset: Point) => {
       const c = current.current;
-      const z = c.zoom >= neighborhoodZoom ? c.floor : 0;
-      const point = unproject(c, offset.x, offset.y, z);
-      const x = Math.floor(point.x),
-        y = Math.floor(point.y);
-      if (x < 0 || y < 0 || x >= worldWidth || y >= worldHeight) {
+      const point = tileAt(c, offset);
+      if (!point) {
         setOutside(true);
+        return;
+      }
+      if (planning) {
+        setOutside(false);
+        setLocked(point);
         return;
       }
       window.clearTimeout(timer.current);
       void navigate({ search: mapSearch(c), replace: true, state: (s) => s, resetScroll: false });
       setPlacing(false);
-      setDraft({ x, y, z });
+      setDraft(point);
     },
-    [navigate],
+    [navigate, planning],
   );
   useEffect(() => {
     const el = canvas.current!;
@@ -289,6 +325,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     (result?: Selection) => {
       const camera = current.current;
       setSelected(undefined);
+      setPlacing(false);
       move(
         result
           ? focusSelection(camera, result, size.width, size.height)
@@ -307,7 +344,8 @@ export default function WorldMap({ pins, players, send }: Props) {
   const compact = view.zoom < 2;
   const center = buildings && view.floor ? unproject(view, 0, 0, view.floor) : view;
   const coordsAction = view.coords ? "Show area coordinates" : "Show exact coordinates";
-  const controlsHeight = 126 + 40 + (buildings ? 200 : 38) + (players.length ? 82 : 38);
+  const controlsHeight = 126 + 40 + (buildings ? 200 + 44 : 38) + (players.length ? 82 : 38);
+  const edgeSpace = size.width < 660 ? 78 : 32;
   const markers =
     selection?.items.filter((p) => {
       const offset = project(view, p.x, p.y);
@@ -336,7 +374,8 @@ export default function WorldMap({ pins, players, send }: Props) {
     <section
       className={styles.map}
       data-expanded={expanded}
-      data-compact={size.height > 0 && size.height < controlsHeight + (size.width < 660 ? 78 : 32)}
+      data-compact={size.height > 0 && size.height < controlsHeight + edgeSpace}
+      data-short={size.height < 272 + edgeSpace}
       aria-label="Knox Country map"
     >
       <div className={styles.toolbar}>
@@ -362,19 +401,37 @@ export default function WorldMap({ pins, players, send }: Props) {
       {players.length > 0 && !placing && !pin && (
         <PlayerList players={players} following={following} follow={follow} jump={jump} />
       )}
-      <div className={styles.viewport} data-placing={placing}>
+      <div className={styles.viewport} data-placing={!!placing}>
         <canvas
           ref={canvas}
           tabIndex={0}
           aria-label={
-            placing
-              ? "Choose pin location. Pan with arrow keys, press Enter to pin the center or Escape to cancel."
-              : "Map. Use arrow keys to pan and plus or minus to zoom."
+            planning
+              ? "Preview generator range. Pan with arrow keys, press Enter to choose the center or Escape to cancel."
+              : placing
+                ? "Choose pin location. Pan with arrow keys, press Enter to pin the center or Escape to cancel."
+                : "Map. Use arrow keys to pan and plus or minus to zoom."
           }
           onPointerDown={() => setSelected(undefined)}
         />
         {busy && !error && <Loader size="sm" aria-label="Loading map" className={styles.loading} />}
-        <div inert={placing}>
+        <div inert={!!placing}>
+          {buildings &&
+            pins
+              .filter((p) => p.generator)
+              .map((p) => (
+                <Generator
+                  key={p.id}
+                  view={view}
+                  layer={layer}
+                  point={p}
+                  hidden={hidden.includes(p.id)}
+                  select={() => setSelected(selected === p.id ? undefined : p.id)}
+                />
+              ))}
+          {buildings && planning && (
+            <GeneratorPreview view={view} layer={layer} canvas={canvas} locked={locked} />
+          )}
           {labels.map(({ town: t, offset, font, leader }) => (
             <button
               type="button"
@@ -400,20 +457,26 @@ export default function WorldMap({ pins, players, send }: Props) {
               select={selectMarker}
             />
           ))}
-          {pins.map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              className={styles.marker}
-              data-compact={compact}
-              aria-label={p.label}
-              ref={layer.at({ x: p.x + 0.5, y: p.y + 0.5 }, p.z)}
-              onClick={() => setSelected(selected === p.id ? undefined : p.id)}
-            >
-              <span>{p.label}</span>
-              <IconMapPin size={compact ? 16 : 26} stroke={2} />
-            </button>
-          ))}
+          {pins
+            .filter((p) => !p.generator || !buildings)
+            .map((p) => (
+              <button
+                type="button"
+                key={p.id}
+                className={styles.marker}
+                data-compact={compact}
+                aria-label={p.label}
+                ref={layer.at({ x: p.x + 0.5, y: p.y + 0.5 }, p.z)}
+                onClick={() => setSelected(selected === p.id ? undefined : p.id)}
+              >
+                <span>{p.label}</span>
+                {p.generator ? (
+                  <IconBolt size={compact ? 16 : 24} />
+                ) : (
+                  <IconMapPin size={compact ? 16 : 26} stroke={2} />
+                )}
+              </button>
+            ))}
           {players.map((p) => (
             <div
               key={p.name}
@@ -431,6 +494,19 @@ export default function WorldMap({ pins, players, send }: Props) {
             <span>
               {pin.x}, {pin.y} · Floor {pin.z}
             </span>
+            {pin.generator && (
+              <Button
+                size="compact-sm"
+                variant="default"
+                onClick={() =>
+                  setHidden((prev) =>
+                    prev.includes(pin.id) ? prev.filter((n) => n !== pin.id) : [...prev, pin.id],
+                  )
+                }
+              >
+                {hidden.includes(pin.id) ? "Show range" : "Hide range"}
+              </Button>
+            )}
             <Button size="compact-sm" variant="subtle" color="red" onClick={() => remove(pin)}>
               Remove pin
             </Button>
@@ -533,23 +609,50 @@ export default function WorldMap({ pins, players, send }: Props) {
             )}
             <ActionIcon
               size={38}
-              variant={placing ? "filled" : "default"}
+              variant={placing === "pin" ? "filled" : "default"}
               aria-label={pinAction}
               title={pinAction}
-              disabled={!placing && pinLimit}
-              onClick={() => {
-                setFollowing(undefined);
-                setOutside(false);
-                setSelected(undefined);
-                setPlacing(!placing);
-                if (!placing) canvas.current?.focus({ preventScroll: true });
-              }}
+              disabled={saving || (placing !== "pin" && pinLimit)}
+              onClick={() => startPlacement("pin")}
             >
-              {placing ? <IconX size={20} /> : <IconMapPinPlus size={20} />}
+              {placing === "pin" ? <IconX size={20} /> : <IconMapPinPlus size={20} />}
             </ActionIcon>
+            {buildings && (
+              <ActionIcon
+                size={38}
+                variant={planning ? "filled" : "default"}
+                aria-label={generatorAction}
+                aria-pressed={planning}
+                title={generatorAction}
+                disabled={saving}
+                onClick={() => startPlacement("generator")}
+              >
+                {planning ? <IconX size={20} /> : <IconBolt size={20} />}
+              </ActionIcon>
+            )}
           </div>
         </div>
-        {placing ? (
+        {planning ? (
+          <div className={styles.coords}>
+            {locked ? (
+              <>
+                <span>Floor {locked.z}</span>
+                <Button
+                  size="compact-sm"
+                  loading={saving}
+                  disabled={pinLimit}
+                  onClick={() => void saveGenerator()}
+                >
+                  {pinLimit ? "Pin limit reached" : "Save generator"}
+                </Button>
+              </>
+            ) : outside ? (
+              "Outside map"
+            ) : (
+              `Pick a tile · ${radius} tiles · ±${floorRange} floors`
+            )}
+          </div>
+        ) : placing ? (
           <output className={styles.coords}>{outside ? "Outside map" : "Select a location"}</output>
         ) : (
           <UnstyledButton

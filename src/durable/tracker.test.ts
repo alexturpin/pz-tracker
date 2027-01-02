@@ -170,7 +170,7 @@ test("an existing list gains persistent pins without changing its items", async 
   await runInDurableObject(stub, (_, state) => {
     state.storage.sql.exec("DROP TABLE pins");
     state.storage.sql.exec(
-      "DELETE FROM __drizzle_migrations WHERE created_at = ?",
+      "DELETE FROM __drizzle_migrations WHERE created_at >= ?",
       journal.entries[1].when,
     );
   });
@@ -178,11 +178,36 @@ test("an existing list gains persistent pins without changing its items", async 
   expect(await stub.read()).toEqual(initial);
   const point = { x: 112, y: 303, z: 1, label: "Fuel" };
   const withPin = await stub.mutate({ type: "pin", ...point });
-  expect(withPin).toEqual({ ...initial, revision: 2, pins: [{ ...point, id: 1 }] });
+  expect(withPin).toEqual({
+    ...initial,
+    revision: 2,
+    pins: [{ ...point, id: 1, generator: false }],
+  });
   await evictDurableObject(stub);
   expect(await stub.read()).toEqual(withPin);
   expect(await stub.mutate({ type: "unpin", id: 1 })).toEqual({ ...initial, revision: 3 });
   expect(await stub.mutate({ type: "unpin", id: 1 })).toEqual({ ...initial, revision: 3 });
+});
+
+test("generator migration preserves ordinary pins and keeps generators across restarts", async () => {
+  const stub = newTracker();
+  await stub.create("Generators");
+  const before = await stub.mutate({ type: "pin", x: 25, y: 34, z: 0, label: "Generator" });
+  await runInDurableObject(stub, (_, state) => {
+    state.storage.sql.exec("ALTER TABLE pins DROP COLUMN generator");
+    state.storage.sql.exec(
+      "DELETE FROM __drizzle_migrations WHERE created_at >= ?",
+      journal.entries[2].when,
+    );
+  });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(before);
+  const point = { x: 41, y: 32, z: -1, generator: true, label: "Generator" };
+  const after = await stub.mutate({ type: "pin", ...point });
+  expect(after?.pins[1]).toEqual({ ...point, id: 2 });
+  await evictDurableObject(stub);
+  expect(await stub.read()).toEqual(after);
+  expect((await stub.mutate({ type: "unpin", id: 2 }))?.pins).toEqual(before?.pins);
 });
 
 test("only map viewers receive transient positions and all viewers get pins", async () => {
@@ -214,7 +239,14 @@ test("only map viewers receive transient positions and all viewers get pins", as
     expect(await one).toEqual({ type: "positions", ...positions });
     expect(await stub.read()).toEqual({ name: "Map", items: [], pins: [], revision: 0 });
     const update = nextMessage(map);
-    const snapshot = await stub.mutate({ type: "pin", label: "A", x: 112, y: 331, z: 1 });
+    const snapshot = await stub.mutate({
+      type: "pin",
+      generator: true,
+      label: "A",
+      x: 112,
+      y: 331,
+      z: 1,
+    });
     expect(await update).toEqual(snapshot);
     expect(await two).toEqual(snapshot);
     const otherSnapshot = await peer.mutate({ type: "add", id });

@@ -57,7 +57,7 @@ export function MapSearch({ index, center, pins, players, selected, choose, jump
       rows.push({
         id: "pin-" + pin.id,
         label: pin.label,
-        meta: "Saved pin",
+        meta: pin.generator ? formatPoint(pin, true) + " · Floor " + pin.z : "Saved pin",
         run: () => jump({ x: pin.x + 0.5, y: pin.y + 0.5, z: pin.z }, pin.id),
       });
     }

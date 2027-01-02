@@ -15,6 +15,13 @@
       "when": 1798686349897,
       "tag": "0001_map_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798860073856,
+      "tag": "0002_generator_pins",
+      "breakpoints": true
     }
   ]
 }

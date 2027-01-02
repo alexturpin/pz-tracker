@@ -1,0 +1,1 @@
+ALTER TABLE `pins` ADD `generator` integer DEFAULT false NOT NULL;

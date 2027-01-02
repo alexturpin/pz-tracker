@@ -61,8 +61,8 @@ function applyAction(tx: DrizzleSqliteDODatabase, action: TrackerAction) {
   if (action.type === "pin") {
     if (tx.select({ id: pins.id }).from(pins).all().length >= MAX_PINS)
       throw Error("Too many pins");
-    const { x, y, z, label } = action;
-    tx.insert(pins).values({ x, y, z, label }).run();
+    const { x, y, z, label, generator } = action;
+    tx.insert(pins).values({ x, y, z, label, generator }).run();
     return true;
   }
   if (action.type === "unpin") {

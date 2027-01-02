@@ -17,6 +17,7 @@ export const items = sqliteTable("items", {
 export const pins = sqliteTable("pins", {
   id: integer().primaryKey({ autoIncrement: true }),
   label: text().notNull(),
+  generator: integer({ mode: "boolean" }).notNull().default(false),
   x: integer().notNull(),
   y: integer().notNull(),
   z: integer().notNull(),

@@ -12,6 +12,7 @@ const id = z.string().min(1).max(200);
 export const pinLabel = z.string().trim().min(1, "Enter a pin name.").max(48);
 export const pinSchema = z.object({
   label: pinLabel,
+  generator: z.boolean().optional(),
   x: z.int().min(0).max(19967),
   y: z.int().min(0).max(16127),
   z: z.int().min(-17).max(29),

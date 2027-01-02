@@ -169,6 +169,60 @@
 .viewport[data-placing="true"] canvas {
   cursor: crosshair;
 }
+.coverage,
+.generator {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+}
+.coverage {
+  color: #48eacc;
+  fill: currentColor;
+  fill-opacity: 0.22;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+.coverage[data-preview="true"] {
+  color: #ffcb4d;
+}
+.coverage rect {
+  fill-opacity: 0.5;
+  stroke: #fff8db;
+}
+.generator {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  filter: drop-shadow(0 1px 2px #111);
+}
+.generator img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -87.5%);
+  pointer-events: none;
+  max-width: none;
+}
+.generator:is(:hover, :focus-visible) {
+  filter: drop-shadow(0 0 3px var(--accent));
+}
+.generator:disabled {
+  pointer-events: none;
+}
+.generator svg {
+  background: var(--float-bg);
+  border-radius: 50%;
+  padding: 3px;
+  box-sizing: content-box;
+}
+.generator[data-range="false"] svg {
+  color: var(--muted);
+}
 .marker,
 .town {
   background: transparent;
@@ -408,6 +462,17 @@ button.coords:hover {
   right: 50px;
   top: 0;
 }
+.map[data-short="true"] .controls {
+  gap: 8px;
+}
+.map[data-short="true"] :is(.zoom, .actions, .floor) {
+  gap: 2px;
+  align-items: center;
+}
+.map[data-short="true"] .controls button {
+  width: 32px;
+  height: 32px;
+}
 .map[data-compact="true"] .detail {
   max-width: calc(100% - 2 * var(--edge) - 104px);
 }
@@ -471,7 +536,7 @@ button.coords:hover {
   .roster {
     max-height: calc(100% - 126px);
   }
-  .map[data-compact="true"] .controls {
+  .map[data-compact="true"][data-short="false"] .controls {
     gap: 12px;
   }
 }
