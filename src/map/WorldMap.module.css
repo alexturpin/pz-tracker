@@ -188,17 +188,21 @@
 .coverage[data-preview="true"] {
   color: #ffcb4d;
 }
-.coverage[data-kind="rainBarrel"],
-.equipment[data-kind="rainBarrel"] {
-  color: #58caff;
-}
 .coverage[data-kind="rainBarrel"] {
-  fill-opacity: 0.3;
-  stroke-width: 1.25;
+  color: #78daff;
+  fill: #25baff;
+  fill-opacity: 0.24;
+  stroke-width: 1.4;
   filter: drop-shadow(0 1px 1px #00182799);
 }
-.coverage[data-kind="rainBarrel"][data-preview="true"] {
-  color: #8bdeff;
+.coverage[data-zone="plumbing"] {
+  fill-opacity: 0.4;
+  stroke: #b2ebff;
+}
+.coverage[data-zone="reference"] {
+  fill: none;
+  stroke-dasharray: 4 3;
+  opacity: 0.68;
 }
 .coverage rect[data-center="true"] {
   fill-opacity: 0.5;
@@ -219,6 +223,20 @@
   transform: translate(-50%, -87.5%);
   pointer-events: none;
   max-width: none;
+}
+.equipment[data-kind="rainBarrel"]::before {
+  content: "";
+  position: absolute;
+  inset: -55% 0 0;
+}
+.equipment[data-zone="plumbing"] img,
+.equipment[data-zone="reference"] img {
+  transform-origin: 50% 87.5%;
+  transform: translate(-50%, -87.5%) scale(0.7);
+  opacity: 0.62;
+}
+.equipment[data-zone="reference"] img {
+  opacity: 0.42;
 }
 .equipment:is(:hover, :focus-visible) {
   filter: drop-shadow(0 0 3px var(--accent));

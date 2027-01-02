@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { IconBoltFilled, IconDropletFilled } from "@tabler/icons-react";
+import { IconBoltFilled } from "@tabler/icons-react";
 import type { Equipment } from "../tracker/model";
 import type { Camera, Point } from "./geometry";
 import type { markerLayer } from "./markers";
@@ -7,7 +7,7 @@ import {
   coverageOutline,
   equipmentLabels,
   plumbingTiles,
-  zoneFloor,
+  equipmentProjection,
   tileAt,
   type Location,
 } from "./placement";
@@ -28,27 +28,35 @@ export function EquipmentMarker({
   select?: () => void;
 }) {
   const center = { x: point.x + 0.5, y: point.y + 0.5 };
-  const size = Math.max(50, view.zoom);
-  const label = equipmentLabels[kind] + " · " + point.x + ", " + point.y + " · Floor " + point.z;
-  const floor = hidden ? undefined : zoneFloor(kind, point.z, view.floor);
+  const { markerFloor, zone } = equipmentProjection(kind, point.z, view.floor);
+  const showZone = !hidden && !!zone;
   const barrel = kind === "rainBarrel";
+  const size = barrel ? Math.max(26, view.zoom) : Math.max(50, view.zoom);
+  const hitSize = Math.max(30, size * 0.6);
+  const label =
+    equipmentLabels[kind] +
+    " · " +
+    point.x +
+    ", " +
+    point.y +
+    " · Floor " +
+    point.z +
+    (barrel ? " · Plumbing on floor " + (point.z - 1) : "");
   return (
     <>
-      {floor !== undefined && (
+      {showZone && (
         <svg
           aria-hidden="true"
           className={styles.coverage}
           data-kind={kind}
-          data-floor={floor}
+          data-floor={view.floor}
+          data-zone={zone}
           data-preview={!select}
-          ref={layer.at(center, floor)}
+          ref={layer.at(center, view.floor)}
           width={view.zoom}
           height={view.zoom}
           viewBox="-0.5 -0.5 1 1"
         >
-          {barrel && (
-            <line y1="-1.5" y2="0" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
-          )}
           <g transform="matrix(.5 .25 -.5 .25 0 0)">
             {barrel ? (
               plumbingTiles.map(({ x, y }) => (
@@ -82,15 +90,16 @@ export function EquipmentMarker({
         type="button"
         className={styles.equipment}
         data-kind={kind}
-        ref={layer.at(center, point.z)}
-        style={{ width: size * 0.6, height: size * 0.6 }}
+        data-zone={zone}
+        ref={layer.at(center, markerFloor)}
+        style={{ width: hitSize, height: hitSize }}
         title={label}
         aria-label={label}
         disabled={!select}
         onClick={select}
-        data-range={floor !== undefined}
+        data-range={showZone}
       >
-        {point.z === view.floor ? (
+        {barrel || point.z === view.floor ? (
           <img
             src={barrel ? "/catalog/rain-barrel-world.png" : "/catalog/generator-world.png"}
             alt=""
@@ -98,8 +107,6 @@ export function EquipmentMarker({
             height={size * 2}
             draggable={false}
           />
-        ) : barrel ? (
-          <IconDropletFilled size={20} />
         ) : (
           <IconBoltFilled size={20} />
         )}

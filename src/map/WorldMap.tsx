@@ -149,6 +149,7 @@ export default function WorldMap({ pins, players, send }: Props) {
     planning === "generator" ? "Cancel generator placement" : "Preview generator range";
   const barrelAction = barrel ? "Cancel rain barrel placement" : "Preview rain barrel plumbing";
   const activeBarrel = barrel ? locked : pin?.rainBarrel ? pin : undefined;
+  const lockedBarrelFloor = barrel ? locked?.z : undefined;
   const maxFloor = Math.min(29, Math.max(barrel ? high + 1 : high, activeBarrel?.z ?? high));
   const minFloor = activeBarrel
     ? Math.min(low, activeBarrel.z - 1)
@@ -156,9 +157,9 @@ export default function WorldMap({ pins, players, send }: Props) {
       ? Math.max(-16, low)
       : low;
   function barrelFloorButton(z: number) {
-    const below = view.floor === z - 1;
-    const floor = below ? z : z - 1;
-    const target = below ? "Barrel" : "Plumbing";
+    const onBarrel = view.floor === z;
+    const floor = onBarrel ? z - 1 : z;
+    const target = onBarrel ? "Plumbing" : "Barrel";
     return (
       <Button
         size="compact-sm"
@@ -299,7 +300,7 @@ export default function WorldMap({ pins, players, send }: Props) {
   const place = useCallback(
     (offset: Point) => {
       const c = current.current;
-      const point = tileAt(c, offset);
+      const point = tileAt(c, offset, lockedBarrelFloor);
       if (!point || (planning === "rainBarrel" && point.z <= -17)) {
         setOutside(true);
         return;
@@ -314,7 +315,7 @@ export default function WorldMap({ pins, players, send }: Props) {
       setPlacing(false);
       setDraft(point);
     },
-    [navigate, planning],
+    [navigate, planning, lockedBarrelFloor],
   );
   useEffect(() => {
     const el = canvas.current!;
@@ -395,7 +396,7 @@ export default function WorldMap({ pins, players, send }: Props) {
   );
   function remove(p: Pin) {
     modals.openConfirmModal({
-      title: "Remove pin?",
+      title: p.rainBarrel ? "Remove rain barrel?" : "Remove pin?",
       children: <Text size="sm">Remove “{p.label}” for everyone?</Text>,
       labels: { confirm: "Remove", cancel: "Cancel" },
       confirmProps: { color: "red" },
@@ -556,7 +557,7 @@ export default function WorldMap({ pins, players, send }: Props) {
               </Button>
             )}
             <Button size="compact-sm" variant="subtle" color="red" onClick={() => remove(pin)}>
-              Remove pin
+              {pin.rainBarrel ? "Remove barrel" : "Remove pin"}
             </Button>
             <Button size="compact-sm" variant="default" onClick={() => setSelected(undefined)}>
               Close

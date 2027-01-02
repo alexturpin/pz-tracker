@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { camera, project } from "./geometry";
-import { coversFloor, rowRadius, tileAt, plumbingTiles, zoneFloor } from "./placement";
+import { coversFloor, rowRadius, tileAt, plumbingTiles, equipmentProjection } from "./placement";
 import { trackerActionSchema } from "../tracker/model";
 
 test("coverage includes the circular boundary on all seven powered levels", () => {
@@ -44,10 +44,26 @@ test("a rain barrel projects onto all nine fixture squares exactly one level dow
   for (let x = -1; x <= 1; x++)
     for (let y = -1; y <= 1; y++) expect(plumbingTiles).toContainEqual({ x, y });
   for (const z of [-1, 0, 2, 29]) {
-    expect(zoneFloor("rainBarrel", z, z)).toBe(z - 1);
-    expect(zoneFloor("rainBarrel", z, z - 1)).toBe(z - 1);
-    expect(zoneFloor("rainBarrel", z, z - 2)).toBeUndefined();
-    expect(zoneFloor("rainBarrel", z, z + 1)).toBeUndefined();
-    expect(zoneFloor("generator", z, z - 2)).toBe(z - 2);
+    expect(equipmentProjection("rainBarrel", z, z)).toEqual({ markerFloor: z, zone: "barrel" });
+    expect(equipmentProjection("rainBarrel", z, z - 1)).toEqual({
+      markerFloor: z - 1,
+      zone: "plumbing",
+    });
+    for (const floor of [z - 2, z + 1])
+      expect(equipmentProjection("rainBarrel", z, floor)).toEqual({
+        markerFloor: floor,
+        zone: "reference",
+      });
+    expect(equipmentProjection("generator", z, z - 2)).toEqual({ markerFloor: z, zone: "power" });
+    expect(equipmentProjection("generator", z, z - 4).zone).toBeUndefined();
+  }
+});
+
+test("adjusting a barrel from another floor picks the visible tile and preserves its original level", () => {
+  for (const floor of [-1, 0, 1, 2]) {
+    const view = camera({ x: 8142.4, y: 11725.36, zoom: 71.89, floor });
+    const p = project(view, 8141.5, 11727.5, floor);
+    expect(tileAt(view, p, 1)).toEqual({ x: 8141, y: 11727, z: 1 });
+    expect(tileAt(view, p, 0)?.z).toBe(0);
   }
 });

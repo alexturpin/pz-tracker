@@ -94,7 +94,8 @@ export function drawStreets(
     { x: 69 - w, y: h - 30, w: 72, h: 32 },
   ];
   for (const pin of pins) {
-    const p = project(c, pin.x + 0.5, pin.y + 0.5, pin.z);
+    const floor = pin.rainBarrel && c.zoom >= neighborhoodZoom ? c.floor : pin.z;
+    const p = project(c, pin.x + 0.5, pin.y + 0.5, floor);
     if (Math.abs(p.x) > w + 90 || Math.abs(p.y) > h + 60) continue;
     if (equipmentKind(pin) && c.zoom >= neighborhoodZoom) {
       const size = Math.max(15, c.zoom * 0.3);
